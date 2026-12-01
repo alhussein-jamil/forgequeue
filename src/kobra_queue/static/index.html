@@ -316,6 +316,51 @@
     #consoleOutput {
       color: var(--text-primary);
     }
+
+    /* 3D Toolpath Visualizer & Calibration Mesh */
+    #view3d {
+      touch-action: none;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #view3d:active {
+      cursor: grabbing;
+    }
+    .cam-btn {
+      background-color: var(--bg-card);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 600;
+      transition: all 0.15s ease;
+    }
+    .cam-btn:hover {
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+    .cam-btn.active {
+      background-color: var(--accent);
+      color: var(--accent-contrast);
+      border-color: var(--accent);
+    }
+    .mesh-grid {
+      display: grid;
+      gap: 6px;
+    }
+    .mesh-cell {
+      border-radius: 8px;
+      padding: 10px 4px;
+      text-align: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border-subtle);
+      font-variant-numeric: tabular-nums;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -368,6 +413,10 @@
           <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
           <span class="nav-label">Console & Macros</span>
         </button>
+        <button onclick="switchView('calibration')" data-nav="calibration" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium border border-transparent transition-all" style="color: var(--text-secondary);">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+          <span class="nav-label">Calibration</span>
+        </button>
         <button onclick="switchView('history')" data-nav="history" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium border border-transparent transition-all" style="color: var(--text-secondary);">
           <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           <span class="nav-label">History</span>
@@ -412,21 +461,29 @@
         </div>
 
         <!-- Center: Quick Live Telemetry Pills -->
-        <div class="hidden md:flex items-center gap-2 font-mono tabular-nums text-xs">
-          <div class="surface px-2.5 py-1.5 flex items-center gap-2" title="Hotend Temperature">
-            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+        <div class="hidden md:flex items-center gap-2 font-mono tabular-nums text-xs whitespace-nowrap">
+          <div class="surface px-2.5 py-1.5 flex items-center gap-1.5 shrink-0" title="Hotend Temperature">
+            <span class="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>
             <span style="color: var(--text-muted);">NOZ</span>
             <span id="hdrHotend" class="font-semibold">200.0°</span>
             <span id="hdrHotendTarget" style="color: var(--text-muted);">/ 200°</span>
           </div>
-          <div class="surface px-2.5 py-1.5 flex items-center gap-2" title="Heated Bed Temperature">
-            <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+          <div class="surface px-2.5 py-1.5 flex items-center gap-1.5 shrink-0" title="Heated Bed Temperature">
+            <span class="w-2 h-2 rounded-full bg-rose-400 shrink-0"></span>
             <span style="color: var(--text-muted);">BED</span>
             <span id="hdrBed" class="font-semibold">60.0°</span>
             <span id="hdrBedTarget" style="color: var(--text-muted);">/ 60°</span>
           </div>
-          <div id="hdrStatePill" class="px-2.5 py-1.5 rounded-lg font-semibold uppercase tracking-wider text-[11px] bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+          <div id="hdrStatePill" class="px-2.5 py-1.5 rounded-lg font-semibold uppercase tracking-wider text-[11px] shrink-0 bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
             PRINTING
+          </div>
+          <div id="hdrOnlineUsers" class="hidden xl:flex surface px-2.5 py-1.5 items-center gap-1.5 text-[11px] shrink-0" title="Connected Web Clients">
+            <span style="color: var(--text-muted);">ONLINE</span>
+            <span id="hdrOnlineCount" class="font-semibold">1</span>
+          </div>
+          <div id="hdrUsbStats" class="hidden 2xl:flex surface px-2.5 py-1.5 items-center gap-1.5 text-[11px] shrink-0" title="USB Serial Pipeline (In-Flight / Cmds per sec / Resends)">
+            <span style="color: var(--text-muted);">USB</span>
+            <span id="hdrUsbText" class="font-semibold">0q • 0/s</span>
           </div>
         </div>
 
@@ -507,7 +564,7 @@
                 </div>
 
                 <!-- Primary Job Controls -->
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                   <button id="btnStartResume" onclick="handleStartResume()" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
                     <span id="btnStartResumeLabel">Start</span>
@@ -515,6 +572,9 @@
                   <button id="btnPause" onclick="handlePause()" class="surface-btn px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
                     <span>Pause</span>
+                  </button>
+                  <button id="btnSkipCooldown" onclick="handleSkipCooldown()" class="surface-btn px-3 py-2 text-xs font-semibold hidden items-center gap-1.5" title="Skip remaining bed cooldown and proceed to push-off/clear">
+                    <span>Skip Cooldown</span>
                   </button>
                   <button id="btnCancel" onclick="requestCancelJob()" class="surface-btn px-3.5 py-2 text-xs font-semibold text-red-400 hover:border-red-500/40 flex items-center gap-1.5">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -569,9 +629,12 @@
               <!-- Speed & Flow Override Sliders -->
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t" style="border-color: var(--border-subtle);">
                 <div>
-                  <div class="flex items-center justify-between text-xs mb-1.5">
+                  <div class="flex items-center justify-between text-xs mb-1.5 gap-2">
                     <span style="color: var(--text-secondary);">Print Speed Override (M220)</span>
-                    <span id="speedOverrideVal" class="font-mono font-semibold tabular-nums text-cyan-400">100%</span>
+                    <div class="flex items-center gap-1.5">
+                      <input id="speedInput" type="number" min="10" max="300" step="5" value="100" onchange="setSpeedOverride(this.value)" class="input-field w-16 h-6 px-1.5 text-center font-mono text-xs tabular-nums" />
+                      <span id="speedOverrideVal" class="font-mono font-semibold tabular-nums text-cyan-400">100%</span>
+                    </div>
                   </div>
                   <input id="speedSlider" type="range" min="10" max="300" step="5" value="100" oninput="setSpeedOverride(this.value)" />
                 </div>
@@ -661,11 +724,12 @@
           <!-- Bottom Row: Build Plate / Camera Visualizer + Motion & Extruder Controls -->
           <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
 
-            <!-- BUILD PLATE & CAMERA VISUALIZER (6 cols) -->
+            <!-- 3D TOOLPATH, BUILD PLATE & CAMERA VISUALIZER (6 cols) -->
             <div class="card p-5 xl:col-span-6 flex flex-col gap-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-1 p-1 rounded-lg" style="background-color: var(--bg-surface);">
-                  <button id="tabBtnPlate" onclick="setVisualizerTab('plate')" class="px-3 py-1.5 rounded-md text-xs font-semibold bg-cyan-500/15 text-cyan-400 transition-colors">2D Build Plate</button>
+                  <button id="tabBtn3D" onclick="setVisualizerTab('3d')" class="px-3 py-1.5 rounded-md text-xs font-semibold bg-cyan-500/15 text-cyan-400 transition-colors">3D Toolpath</button>
+                  <button id="tabBtnPlate" onclick="setVisualizerTab('plate')" class="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors" style="color: var(--text-secondary);">2D Build Plate</button>
                   <button id="tabBtnCamera" onclick="setVisualizerTab('camera')" class="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors" style="color: var(--text-secondary);">Live Camera HUD</button>
                 </div>
                 <div class="font-mono text-xs tabular-nums flex items-center gap-3" style="color: var(--text-secondary);">
@@ -675,8 +739,50 @@
                 </div>
               </div>
 
+              <!-- Tab 0: Interactive 3D G-Code Toolpath Visualizer -->
+              <div id="visTab3D" class="flex flex-col gap-2.5">
+                <div class="relative w-full h-72 sm:h-80 rounded-lg overflow-hidden border" style="background-color: var(--bg-surface); border-color: var(--border-subtle);">
+                  <canvas id="view3d" class="w-full h-full block"></canvas>
+                  <!-- Top Camera Controls -->
+                  <div class="absolute top-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+                    <div class="flex items-center gap-1 pointer-events-auto">
+                      <button id="camIso" onclick="resetCamera3D('iso')" class="cam-btn active">Iso</button>
+                      <button id="camTop" onclick="resetCamera3D('top')" class="cam-btn">Top</button>
+                      <button id="camFront" onclick="resetCamera3D('front')" class="cam-btn">Front</button>
+                      <button id="camFit" onclick="fitModel3D()" class="cam-btn">Fit</button>
+                    </div>
+                    <div id="preview3dInfo" class="px-2 py-1 rounded text-[10px] font-mono border truncate max-w-[60%]" style="background-color: color-mix(in srgb, var(--bg-card) 88%, transparent); border-color: var(--border-subtle); color: var(--text-secondary);">
+                      No model loaded
+                    </div>
+                  </div>
+                  <!-- Right Zoom FABs -->
+                  <div class="absolute right-2.5 top-1/2 -translate-y-1/2 flex flex-col gap-1.5">
+                    <button onclick="zoom3D(1.22)" title="Zoom In" class="cam-btn w-7 h-7 flex items-center justify-center text-sm">+</button>
+                    <button onclick="zoom3D(0.82)" title="Zoom Out" class="cam-btn w-7 h-7 flex items-center justify-center text-sm">−</button>
+                  </div>
+                  <!-- Bottom Live Layer HUD -->
+                  <div class="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between pointer-events-none">
+                    <span id="live3dLayerHud" class="px-2 py-0.5 rounded text-[10px] font-mono border tabular-nums" style="background-color: color-mix(in srgb, var(--bg-card) 88%, transparent); border-color: var(--border-subtle); color: var(--text-primary);">
+                      L 0 / 0
+                    </span>
+                    <span class="hidden sm:inline-block px-2 py-0.5 rounded text-[10px] font-mono border" style="background-color: color-mix(in srgb, var(--bg-card) 88%, transparent); border-color: var(--border-subtle); color: var(--text-muted);">
+                      Drag: Orbit • Pinch/Wheel: Zoom
+                    </span>
+                  </div>
+                </div>
+                <!-- Layer Scrubber Bar -->
+                <div class="surface px-3 py-2 flex items-center gap-3">
+                  <label class="flex items-center gap-1.5 text-xs font-mono cursor-pointer shrink-0 select-none" style="color: var(--text-secondary);">
+                    <input type="checkbox" id="followLive" checked onchange="onToggleFollow()" class="accent-current" />
+                    <span>Follow</span>
+                  </label>
+                  <input id="layerSlider" type="range" min="0" max="0" value="0" oninput="onScrubLayer(true)" class="flex-1" />
+                  <span id="layerZLabel" class="font-mono text-[11px] tabular-nums shrink-0 min-w-[74px] text-right" style="color: var(--text-muted);">Z 0.00 mm</span>
+                </div>
+              </div>
+
               <!-- Tab 1: 2D Build Plate Canvas -->
-              <div id="visTabPlate" class="relative w-full h-72 sm:h-80 rounded-lg overflow-hidden border" style="background-color: var(--bg-surface); border-color: var(--border-subtle);">
+              <div id="visTabPlate" class="hidden relative w-full h-72 sm:h-80 rounded-lg overflow-hidden border" style="background-color: var(--bg-surface); border-color: var(--border-subtle);">
                 <canvas id="plateCanvas" class="w-full h-full block"></canvas>
                 <div class="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded bg-black/60 backdrop-blur text-[11px] font-mono text-slate-300 border border-white/10">
                   <span id="plateVolumeLabel">220 × 220 mm</span> • Toolpath Live
@@ -755,21 +861,34 @@
                   <button onclick="homeAxes('ALL')" class="surface-btn py-2.5 font-mono text-xs font-semibold text-cyan-400">Home All</button>
                   <button onclick="jogAxis('Z', -1)" class="surface-btn py-2.5 font-mono text-xs font-semibold">Z- (Down)</button>
                   <button onclick="homeAxes('Z')" class="surface-btn py-2.5 font-mono text-xs font-semibold">Home Z</button>
-                  <button onclick="sendGcodeCommand('M84')" class="surface-btn py-2 col-span-2 text-xs font-medium" style="color: var(--text-secondary);">Disable Steppers (M84)</button>
+                  <button onclick="sendGcodeCommand('M84')" class="surface-btn py-2 text-xs font-medium" style="color: var(--text-secondary);">Disable Steppers (M84)</button>
+                  <button onclick="runDrySweep()" class="surface-btn py-2 text-xs font-medium" title="Run push-off sweep path without printing">Test Dry-Sweep</button>
                 </div>
               </div>
 
-              <!-- Live Z-Offset Baby-stepping -->
+              <!-- Live Z-Offset Baby-stepping & Linear Advance -->
               <div class="surface p-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div class="text-xs font-medium">Z-Offset Baby-Stepping</div>
                   <div id="zOffsetDisplay" class="font-mono text-sm font-bold tabular-nums text-cyan-400">-0.05 mm</div>
                 </div>
-                <div class="flex items-center gap-1.5 font-mono text-xs">
+                <div class="flex flex-wrap items-center gap-1.5 font-mono text-xs">
                   <button onclick="nudgeZOffset(-0.05)" class="surface-btn px-2.5 py-1.5">-0.05</button>
                   <button onclick="nudgeZOffset(-0.01)" class="surface-btn px-2.5 py-1.5">-0.01</button>
                   <button onclick="nudgeZOffset(0.01)" class="surface-btn px-2.5 py-1.5">+0.01</button>
                   <button onclick="nudgeZOffset(0.05)" class="surface-btn px-2.5 py-1.5">+0.05</button>
+                  <button onclick="saveEeprom()" class="surface-btn px-2.5 py-1.5 font-semibold" title="Save Z-offset & mesh to EEPROM (M500)">Save M500</button>
+                </div>
+              </div>
+
+              <div class="surface p-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-medium">Linear Advance K (M900)</div>
+                  <div class="text-[10px] font-mono" style="color: var(--text-muted);">Pressure advance factor (0.000 – 0.500)</div>
+                </div>
+                <div class="flex items-center gap-1.5 font-mono text-xs">
+                  <input id="linearAdvanceInput" type="number" step="0.005" min="0" max="0.5" value="0.000" class="input-field w-20 h-7 px-2 text-center font-mono text-xs tabular-nums" />
+                  <button onclick="setLinearAdvance()" class="surface-btn px-3 py-1 text-xs font-semibold">Set</button>
                 </div>
               </div>
 
@@ -902,6 +1021,29 @@
                     </div>
                     <button id="toggleCooldown" class="toggle-switch" data-checked="true" onclick="toggleQueueSetting('cooldownBeforeNext')"></button>
                   </div>
+
+                  <div class="flex items-center justify-between gap-3 pt-3 border-t" style="border-color: var(--border-subtle);">
+                    <div>
+                      <div class="text-xs font-medium">Recalibrate Bed (G29)</div>
+                      <div class="text-[11px]" style="color: var(--text-muted);">Probe fresh mesh before each job instead of M420 S1</div>
+                    </div>
+                    <button id="toggleRecalG29" class="toggle-switch" data-checked="false" onclick="toggleQueueSetting('recalibrateG29')"></button>
+                  </div>
+
+                  <div class="pt-3 border-t space-y-2" style="border-color: var(--border-subtle);">
+                    <div class="text-xs font-medium">Auto-Push Sweep Parameters</div>
+                    <div class="grid grid-cols-2 gap-2">
+                      <div>
+                        <label class="text-[10px] font-mono" style="color: var(--text-muted);">EJECT TEMP (°C)</label>
+                        <input id="ejectTempInput" type="number" min="20" max="80" step="1" value="32" class="input-field w-full px-2 py-1 font-mono text-xs tabular-nums" />
+                      </div>
+                      <div>
+                        <label class="text-[10px] font-mono" style="color: var(--text-muted);">SWEEP Z (mm)</label>
+                        <input id="sweepZInput" type="number" min="0.5" max="30" step="0.5" value="2.0" class="input-field w-full px-2 py-1 font-mono text-xs tabular-nums" />
+                      </div>
+                    </div>
+                    <button onclick="saveSweepSettings()" class="surface-btn w-full py-1.5 text-xs font-semibold">Apply Sweep Settings</button>
+                  </div>
                 </div>
 
                 <div class="pt-3 border-t flex gap-2" style="border-color: var(--border-subtle);">
@@ -1022,6 +1164,91 @@
                 <div class="text-xs font-semibold text-red-400">Reboot Firmware</div>
                 <div class="text-[10px] font-mono text-red-400 mt-0.5">M999</div>
               </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- =================================================================
+             VIEW 7: CALIBRATION (BED MESH + PAPER TEST + MAINTENANCE)
+             ================================================================= -->
+        <section id="view-calibration" class="hidden space-y-5">
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+            <!-- 5x5 Bed Leveling Mesh Heatmap (7 cols) -->
+            <div class="card p-5 xl:col-span-7 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 class="text-sm font-semibold">Bed Leveling Mesh (M420 V)</h2>
+                  <p id="meshStats" class="text-xs font-mono mt-0.5" style="color: var(--text-muted);">No mesh loaded — connect printer or click Refresh Mesh</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button onclick="refreshBedMesh()" class="surface-btn px-3 py-1.5 text-xs font-semibold">Refresh Mesh</button>
+                  <button onclick="runAutoLevel()" class="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold">Run G29 Auto-Level</button>
+                </div>
+              </div>
+              <div id="meshGridContainer" class="surface p-4">
+                <div id="meshGrid" class="mesh-grid" style="grid-template-columns: repeat(5, minmax(0, 1fr));">
+                  <div class="col-span-5 py-10 text-center text-xs font-mono" style="color: var(--text-muted);">
+                    No bed mesh data available yet.
+                  </div>
+                </div>
+              </div>
+              <div class="flex items-center justify-between text-[11px] font-mono" style="color: var(--text-muted);">
+                <span>Front-Left (0,0) → Back-Right (4,4)</span>
+                <span>Values in mm (darker/inverted = higher deviation)</span>
+              </div>
+            </div>
+
+            <!-- Guided Paper-Test Z-Offset Wizard + Maintenance Macros (5 cols) -->
+            <div class="xl:col-span-5 space-y-5">
+              <div class="card p-5 space-y-4">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <h2 class="text-sm font-semibold">Paper-Test Z-Offset Wizard</h2>
+                    <p class="text-xs mt-0.5" style="color: var(--text-muted);">Heats 60°/120°C, homes with M420 S1, parks center Z=0.</p>
+                  </div>
+                  <div class="text-right font-mono">
+                    <div class="text-[10px] uppercase" style="color: var(--text-muted);">Current Z</div>
+                    <div id="wizardZVal" class="text-sm font-bold tabular-nums">0.00 mm</div>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button onclick="paperStart()" class="px-3 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold">1. Heat &amp; Park Z=0</button>
+                  <button onclick="paperFinish()" class="surface-btn px-3 py-2 text-xs font-semibold">3. Save M500 &amp; Lift</button>
+                </div>
+                <div>
+                  <div class="text-[11px] font-mono mb-2" style="color: var(--text-muted);">2. Step nozzle until A4 paper has light drag:</div>
+                  <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 font-mono text-xs">
+                    <button onclick="paperStep(-0.25)" class="surface-btn py-2">-0.25</button>
+                    <button onclick="paperStep(-0.10)" class="surface-btn py-2">-0.10</button>
+                    <button onclick="paperStep(-0.05)" class="surface-btn py-2">-0.05</button>
+                    <button onclick="paperStep(0.05)" class="surface-btn py-2">+0.05</button>
+                    <button onclick="paperStep(0.10)" class="surface-btn py-2">+0.10</button>
+                    <button onclick="paperStep(0.25)" class="surface-btn py-2">+0.25</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card p-5 space-y-3">
+                <h2 class="text-sm font-semibold">Maintenance &amp; Filament Macros</h2>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <button onclick="filamentAction('load')" class="surface-btn p-3 text-left">
+                    <div class="text-xs font-semibold">Load PLA</div>
+                    <div class="text-[10px] font-mono mt-0.5" style="color: var(--text-muted);">Heat 205°C &amp; purge</div>
+                  </button>
+                  <button onclick="filamentAction('unload')" class="surface-btn p-3 text-left">
+                    <div class="text-xs font-semibold">Unload PLA</div>
+                    <div class="text-[10px] font-mono mt-0.5" style="color: var(--text-muted);">Heat 205°C &amp; retract</div>
+                  </button>
+                  <button onclick="runMacro('PID Hotend (205°C)', 'M303 E0 S205 C8 U1')" class="surface-btn p-3 text-left">
+                    <div class="text-xs font-semibold">PID Hotend</div>
+                    <div class="text-[10px] font-mono mt-0.5" style="color: var(--text-muted);">M303 E0 S205 C8 U1</div>
+                  </button>
+                  <button onclick="runMacro('PID Bed (60°C)', 'M303 E-1 S60 C8 U1')" class="surface-btn p-3 text-left">
+                    <div class="text-xs font-semibold">PID Bed</div>
+                    <div class="text-[10px] font-mono mt-0.5" style="color: var(--text-muted);">M303 E-1 S60 C8 U1</div>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -1205,6 +1432,10 @@
       <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
       <span class="text-[10px]">Console</span>
     </button>
+    <button onclick="switchView('calibration')" data-mnav="calibration" class="mnav-item flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg" style="color: var(--text-secondary);">
+      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+      <span class="text-[10px]">Calib</span>
+    </button>
     <button onclick="switchView('history')" data-mnav="history" class="mnav-item flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg" style="color: var(--text-secondary);">
       <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
       <span class="text-[10px]">History</span>
@@ -1346,7 +1577,29 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(opts)
         });
-      }
+      },
+      saveSweep(ejectTemp, sweepZ) {
+        return this._req('/settings/sweep', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ eject_temp: ejectTemp, sweep_z: sweepZ })
+        });
+      },
+      getPreview(filename) { return this._req(`/gcode/${encodeURIComponent(filename)}/preview`); },
+      skipCooldown() { return this._req('/printer/skip-cooldown', { method: 'POST' }); },
+      drySweep() { return this._req('/printer/dry-sweep', { method: 'POST' }); },
+      refreshMesh() { return this._req('/printer/mesh', { method: 'POST' }); },
+      autoLevel() { return this._req('/printer/autolevel', { method: 'POST' }); },
+      paperStart() { return this._req('/calibrate/paper/start', { method: 'POST' }); },
+      paperStep(delta) {
+        return this._req('/calibrate/paper/step', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ delta })
+        });
+      },
+      paperFinish() { return this._req('/calibrate/paper/finish', { method: 'POST' }); },
+      filament(action) { return this._req(`/printer/filament/${action}`, { method: 'POST' }); }
     };
 
     let liveSocket = null;
@@ -1394,16 +1647,21 @@
       }
       if (typeof snap.z_offset === 'number') {
         state.printer.zOffset = snap.z_offset;
+        const zStr = `${snap.z_offset >= 0 ? '+' : ''}${snap.z_offset.toFixed(2)} mm`;
         const zEl = document.getElementById('zOffsetDisplay');
-        if (zEl) zEl.textContent = `${snap.z_offset >= 0 ? '+' : ''}${snap.z_offset.toFixed(2)} mm`;
+        if (zEl) zEl.textContent = zStr;
+        const wzEl = document.getElementById('wizardZVal');
+        if (wzEl) wzEl.textContent = zStr;
       }
       if (snap.tune) {
         state.printer.speedOverride = snap.tune.speed_pct ?? 100;
         state.printer.flowOverride = snap.tune.flow_pct ?? 100;
         state.printer.fanSpeed = snap.tune.fan_pct ?? 0;
         const spdSlider = document.getElementById('speedSlider');
-        if (spdSlider && document.activeElement !== spdSlider) {
+        const spdInput = document.getElementById('speedInput');
+        if (spdSlider && document.activeElement !== spdSlider && document.activeElement !== spdInput) {
           spdSlider.value = state.printer.speedOverride;
+          if (spdInput) spdInput.value = state.printer.speedOverride;
           document.getElementById('speedOverrideVal').textContent = `${state.printer.speedOverride}%`;
         }
         const flwSlider = document.getElementById('flowSlider');
@@ -1415,6 +1673,10 @@
         if (fanSlider && document.activeElement !== fanSlider) {
           fanSlider.value = state.printer.fanSpeed;
           document.getElementById('fanSpeedVal').textContent = `${state.printer.fanSpeed}%`;
+        }
+        const laInput = document.getElementById('linearAdvanceInput');
+        if (laInput && typeof snap.tune.linear_advance_k === 'number' && document.activeElement !== laInput) {
+          laInput.value = snap.tune.linear_advance_k.toFixed(3);
         }
       }
       if (Array.isArray(snap.temp_history) && snap.temp_history.length > 0) {
@@ -1428,8 +1690,43 @@
       if (snap.options) {
         state.queueSettings.requireBedClear = !snap.options.auto_push;
         state.queueSettings.paused = Boolean(snap.options.pause_after_job);
+        state.queueSettings.recalibrateG29 = Boolean(snap.options.recalibrate_g29);
         const tb = document.getElementById('toggleBedClear');
         if (tb) tb.setAttribute('data-checked', String(state.queueSettings.requireBedClear));
+        const tg = document.getElementById('toggleRecalG29');
+        if (tg) tg.setAttribute('data-checked', String(state.queueSettings.recalibrateG29));
+      }
+      if (snap.sweep) {
+        const ejEl = document.getElementById('ejectTempInput');
+        const szEl = document.getElementById('sweepZInput');
+        if (ejEl && document.activeElement !== ejEl) ejEl.value = snap.sweep.eject_temp ?? 32;
+        if (szEl && document.activeElement !== szEl) szEl.value = snap.sweep.sweep_z ?? 2.0;
+      }
+
+      // Online users & USB pipeline HUD
+      const onCnt = document.getElementById('hdrOnlineCount');
+      const onWrap = document.getElementById('hdrOnlineUsers');
+      if (onCnt) onCnt.textContent = String(snap.connected_count ?? 1);
+      if (onWrap && Array.isArray(snap.connected_users)) {
+        onWrap.title = `Connected: ${snap.connected_users.join(', ') || 'you'}`;
+      }
+      if (snap.usb_stats) {
+        const uEl = document.getElementById('hdrUsbText');
+        if (uEl) {
+          const rs = snap.usb_stats.resends ? ` • ${snap.usb_stats.resends}r` : '';
+          uEl.textContent = `${snap.usb_stats.in_flight || 0}q • ${(snap.usb_stats.cmds_per_sec || 0).toFixed(0)}/s${rs}`;
+        }
+      }
+      const skipBtn = document.getElementById('btnSkipCooldown');
+      if (skipBtn) {
+        const inCool = snap.state === 'cooldown';
+        skipBtn.classList.toggle('hidden', !inCool);
+        skipBtn.classList.toggle('flex', inCool);
+      }
+
+      if (snap.bed_mesh) {
+        state.bedMesh = snap.bed_mesh;
+        renderBedMesh(snap.bed_mesh);
       }
 
       const hBtn = document.getElementById('headerConnectBtn');
@@ -1509,6 +1806,23 @@
       if (state.activeView === 'dashboard') {
         drawThermalChart();
         if (state.visualizerTab === 'plate') drawBuildPlate();
+        if (state.visualizerTab === '3d') requestDraw3D();
+      }
+
+      // Auto-load & live-follow 3D preview
+      const follow = document.getElementById('followLive')?.checked;
+      if (snap.active_job) {
+        if (follow || !loadedPreviewFile) loadPreview3D(snap.active_job.filename);
+        if (follow && preview3DData && loadedPreviewFile === snap.active_job.filename) {
+          const slider = document.getElementById('layerSlider');
+          if (slider) {
+            const maxL = parseInt(slider.max, 10) || 0;
+            slider.value = Math.min(snap.current_layer || 0, maxL);
+            onScrubLayer(false);
+          }
+        }
+      } else if (!loadedPreviewFile && Array.isArray(snap.queue) && snap.queue.length > 0) {
+        loadPreview3D(snap.queue[0].filename);
       }
     }
 
@@ -1527,6 +1841,9 @@
         sizeMb: f.size_mb ?? 0.5
       }));
       if (state.activeView === 'files') renderFileLibrary();
+      if (!loadedPreviewFile && state.files.length > 0) {
+        loadPreview3D(state.files[0].name);
+      }
     }
 
     function connectWebSocket() {
@@ -1580,7 +1897,8 @@
     const state = {
       activeView: 'dashboard',
       theme: 'dark',
-      visualizerTab: 'plate',
+      visualizerTab: '3d',
+      bedMesh: null,
       camLed: true,
       jogStep: 10,
       fileFilter: 'ALL',
@@ -1645,6 +1963,7 @@
         autoStart: true,
         requireBedClear: true,
         cooldownBeforeNext: true,
+        recalibrateG29: false,
         paused: false
       },
 
@@ -1763,8 +2082,9 @@
        ========================================================================= */
     function switchView(viewId) {
       state.activeView = viewId;
-      ['dashboard', 'queue', 'files', 'console', 'history', 'settings'].forEach(v => {
-        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== viewId);
+      ['dashboard', 'queue', 'files', 'console', 'calibration', 'history', 'settings'].forEach(v => {
+        const el = document.getElementById(`view-${v}`);
+        if (el) el.classList.toggle('hidden', v !== viewId);
       });
 
       document.querySelectorAll('[data-nav]').forEach(btn => {
@@ -1780,11 +2100,13 @@
       });
 
       if (viewId === 'dashboard') {
-        setTimeout(() => { drawThermalChart(); drawBuildPlate(); }, 30);
+        setTimeout(() => { drawThermalChart(); drawBuildPlate(); resize3DCanvas(); requestDraw3D(); }, 30);
       } else if (viewId === 'queue') {
         renderQueue();
       } else if (viewId === 'files') {
         renderFileLibrary();
+      } else if (viewId === 'calibration') {
+        renderBedMesh(state.bedMesh);
       } else if (viewId === 'history') {
         renderHistory();
       }
@@ -1792,7 +2114,7 @@
 
     function toggleSidebar() {
       document.getElementById('sidebar').classList.toggle('collapsed');
-      setTimeout(() => { drawThermalChart(); drawBuildPlate(); }, 220);
+      setTimeout(() => { drawThermalChart(); drawBuildPlate(); resize3DCanvas(); requestDraw3D(); }, 220);
     }
 
     const _sysDarkMQ = window.matchMedia('(prefers-color-scheme: dark)');
@@ -1808,6 +2130,8 @@
       if (lbl) lbl.textContent = mode === 'system' ? 'SYS' : (mode === 'dark' ? 'BLK' : 'WHT');
       drawThermalChart();
       drawBuildPlate();
+      requestDraw3D();
+      if (state.bedMesh) renderBedMesh(state.bedMesh, true);
     }
 
     function toggleTheme() {
@@ -1949,10 +2273,121 @@
     }
 
     function setSpeedOverride(val) {
-      state.printer.speedOverride = Number(val);
-      document.getElementById('speedOverrideVal').textContent = `${val}%`;
-      if (!state.settings.simulationMode) { PrinterAPI.tune({ speed_pct: Number(val) }); return; }
-      sendGcodeCommand(`M220 S${val}`, true);
+      const num = Math.max(10, Math.min(300, Math.round(Number(val) || 100)));
+      state.printer.speedOverride = num;
+      document.getElementById('speedOverrideVal').textContent = `${num}%`;
+      const sl = document.getElementById('speedSlider');
+      const inp = document.getElementById('speedInput');
+      if (sl) sl.value = num;
+      if (inp) inp.value = num;
+      if (!state.settings.simulationMode) { PrinterAPI.tune({ speed_pct: num }); return; }
+      sendGcodeCommand(`M220 S${num}`, true);
+    }
+
+    function handleSkipCooldown() {
+      if (!state.settings.simulationMode) {
+        PrinterAPI.skipCooldown().then(r => { if (r.ok) showToast('Cooldown skipped.', 'info'); });
+        return;
+      }
+      showToast('Cooldown skipped.', 'info');
+    }
+
+    function saveEeprom() {
+      if (!state.settings.simulationMode) {
+        PrinterAPI.sendGcode('M500').then(r => { if (r.ok) showToast('Saved settings to EEPROM (M500).', 'success'); });
+        return;
+      }
+      sendGcodeCommand('M500');
+      showToast('Saved settings to EEPROM (M500).', 'success');
+    }
+
+    function runDrySweep() {
+      if (!state.settings.simulationMode) {
+        PrinterAPI.drySweep().then(r => { if (r.ok) showToast('Running dry-sweep test...', 'info'); });
+        return;
+      }
+      showToast('Dry-sweep simulated.', 'info');
+    }
+
+    function setLinearAdvance() {
+      const k = Math.max(0, Math.min(0.5, Number(document.getElementById('linearAdvanceInput')?.value) || 0));
+      if (!state.settings.simulationMode) {
+        PrinterAPI.tune({ linear_advance_k: k }).then(r => { if (r.ok) showToast(`Linear Advance K set to ${k.toFixed(3)} (M900).`, 'success'); });
+        return;
+      }
+      sendGcodeCommand(`M900 K${k.toFixed(3)}`);
+      showToast(`Linear Advance K set to ${k.toFixed(3)}`, 'info');
+    }
+
+    function saveSweepSettings() {
+      const ej = Number(document.getElementById('ejectTempInput')?.value) || 32;
+      const sz = Number(document.getElementById('sweepZInput')?.value) || 2.0;
+      if (!state.settings.simulationMode) {
+        PrinterAPI.saveSweep(ej, sz).then(r => { if (r.ok) showToast(`Sweep updated: eject ≤ ${ej}°C, Z = ${sz} mm`, 'success'); });
+        return;
+      }
+      showToast(`Sweep updated: eject ≤ ${ej}°C, Z = ${sz} mm`, 'success');
+    }
+
+    function refreshBedMesh() {
+      if (!state.settings.simulationMode) {
+        PrinterAPI.refreshMesh().then(r => {
+          if (r.ok && r.bed_mesh) {
+            state.bedMesh = r.bed_mesh;
+            renderBedMesh(r.bed_mesh, true);
+            showToast('Bed mesh refreshed (M420 V).', 'success');
+          }
+        });
+        return;
+      }
+      showToast('Connect printer to read live M420 V bed mesh.', 'info');
+    }
+
+    function runAutoLevel() {
+      openConfirmModal(
+        'Run G29 Auto Bed Leveling?',
+        'This heats the bed to 60°C, homes all axes, probes a 5×5 mesh, and saves it with M500. Takes ~3 minutes.',
+        'Start G29',
+        () => {
+          if (!state.settings.simulationMode) {
+            PrinterAPI.autoLevel().then(r => { if (r.ok) showToast('G29 Auto-Level started...', 'info'); });
+          } else {
+            sendGcodeCommand('G29');
+          }
+        }
+      );
+    }
+
+    function paperStart() {
+      if (!state.settings.simulationMode) {
+        PrinterAPI.paperStart().then(r => { if (r.ok) showToast('Heating 60/120°C and parking at center Z=0...', 'info'); });
+      } else {
+        showToast('Paper-test start (requires connected printer).', 'info');
+      }
+    }
+
+    function paperStep(delta) {
+      if (!state.settings.simulationMode) {
+        PrinterAPI.paperStep(delta);
+      } else {
+        nudgeZOffset(delta);
+      }
+    }
+
+    function paperFinish() {
+      if (!state.settings.simulationMode) {
+        PrinterAPI.paperFinish().then(r => { if (r.ok) showToast('Z-Offset saved (M500) and nozzle lifted.', 'success'); });
+      } else {
+        saveEeprom();
+      }
+    }
+
+    function filamentAction(action) {
+      if (!state.settings.simulationMode) {
+        PrinterAPI.filament(action).then(r => { if (r.ok) showToast(`PLA ${action} started (heating to 205°C)...`, 'info'); });
+      } else {
+        showToast(`Simulated PLA ${action}.`, 'info');
+      }
     }
 
     function setFlowOverride(val) {
@@ -1992,14 +2427,15 @@
 
     function setVisualizerTab(tab) {
       state.visualizerTab = tab;
+      document.getElementById('visTab3D').classList.toggle('hidden', tab !== '3d');
       document.getElementById('visTabPlate').classList.toggle('hidden', tab !== 'plate');
       document.getElementById('visTabCamera').classList.toggle('hidden', tab !== 'camera');
-      document.getElementById('tabBtnPlate').className = tab === 'plate'
-        ? 'px-3 py-1.5 rounded-md text-xs font-semibold bg-cyan-500/15 text-cyan-400 transition-colors'
-        : 'px-3 py-1.5 rounded-md text-xs font-semibold transition-colors';
-      document.getElementById('tabBtnCamera').className = tab === 'camera'
-        ? 'px-3 py-1.5 rounded-md text-xs font-semibold bg-cyan-500/15 text-cyan-400 transition-colors'
-        : 'px-3 py-1.5 rounded-md text-xs font-semibold transition-colors';
+      const activeCls = 'px-3 py-1.5 rounded-md text-xs font-semibold bg-cyan-500/15 text-cyan-400 transition-colors';
+      const idleCls = 'px-3 py-1.5 rounded-md text-xs font-semibold transition-colors';
+      document.getElementById('tabBtn3D').className = tab === '3d' ? activeCls : idleCls;
+      document.getElementById('tabBtnPlate').className = tab === 'plate' ? activeCls : idleCls;
+      document.getElementById('tabBtnCamera').className = tab === 'camera' ? activeCls : idleCls;
+      if (tab === '3d') setTimeout(() => { resize3DCanvas(); requestDraw3D(); }, 20);
       if (tab === 'plate') setTimeout(drawBuildPlate, 20);
     }
 
@@ -2123,7 +2559,7 @@
             <div class="font-mono text-xs font-bold px-2 py-1 rounded bg-cyan-500/15 text-cyan-400 shrink-0">#${idx + 1}</div>
             <div class="min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
-                <span class="font-mono text-xs sm:text-sm font-semibold truncate">${job.name}</span>
+                <button type="button" onclick="previewFileIn3D('${job.name.replace(/'/g, "\\'")}')" class="font-mono text-xs sm:text-sm font-semibold truncate hover:underline text-left" title="Inspect in 3D Toolpath Visualizer">${job.name}</button>
                 <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10">${job.material}</span>
               </div>
               <div class="text-[11px] font-mono tabular-nums mt-1 flex flex-wrap gap-x-3 gap-y-0.5" style="color: var(--text-muted);">
@@ -2225,10 +2661,12 @@
 
     function toggleQueueSetting(key) {
       state.queueSettings[key] = !state.queueSettings[key];
-      const map = { autoStart: 'toggleAutoStart', requireBedClear: 'toggleBedClear', cooldownBeforeNext: 'toggleCooldown' };
-      document.getElementById(map[key]).setAttribute('data-checked', String(state.queueSettings[key]));
-      if (!state.settings.simulationMode && key === 'requireBedClear') {
-        PrinterAPI.saveOptions({ auto_push: !state.queueSettings.requireBedClear });
+      const map = { autoStart: 'toggleAutoStart', requireBedClear: 'toggleBedClear', cooldownBeforeNext: 'toggleCooldown', recalibrateG29: 'toggleRecalG29' };
+      const el = document.getElementById(map[key]);
+      if (el) el.setAttribute('data-checked', String(state.queueSettings[key]));
+      if (!state.settings.simulationMode) {
+        if (key === 'requireBedClear') PrinterAPI.saveOptions({ auto_push: !state.queueSettings.requireBedClear });
+        if (key === 'recalibrateG29') PrinterAPI.saveOptions({ recalibrate_g29: state.queueSettings.recalibrateG29 });
       }
       renderQueue();
     }
@@ -2395,7 +2833,7 @@
         <div class="card p-4 flex ${state.fileViewMode === 'list' ? 'flex-col sm:flex-row sm:items-center justify-between' : 'flex-col justify-between'} gap-3">
           <div class="min-w-0">
             <div class="flex items-center gap-2">
-              <span class="font-mono text-xs font-semibold truncate">${f.name}</span>
+              <button type="button" onclick="previewFileIn3D('${f.name.replace(/'/g, "\\'")}')" class="font-mono text-xs font-semibold truncate hover:underline text-left" title="Inspect in 3D Toolpath Visualizer">${f.name}</button>
               <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-400 shrink-0">${f.material}</span>
             </div>
             <div class="text-[11px] font-mono tabular-nums mt-1.5 flex flex-wrap gap-x-3 gap-y-1" style="color: var(--text-muted);">
@@ -2406,6 +2844,7 @@
             </div>
           </div>
           <div class="flex items-center gap-2 shrink-0">
+            <button onclick="previewFileIn3D('${f.name.replace(/'/g, "\\'")}')" class="surface-btn px-2.5 py-1.5 text-xs font-mono font-semibold" title="Preview 3D Toolpath">3D</button>
             <button onclick="queueFileById('${f.id}')" class="surface-btn px-3 py-1.5 text-xs font-semibold text-cyan-400">+ Queue</button>
             <button onclick="printFileNowById('${f.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Print Now</button>
             <button onclick="deleteFileById('${f.id}')" class="surface-btn px-2.5 py-1.5 text-xs text-red-400 hover:border-red-500/40">&times;</button>
@@ -2760,6 +3199,390 @@
     }
 
     /* =========================================================================
+       10B. INTERACTIVE 3D G-CODE TOOLPATH RENDERER & BED MESH HEATMAP
+       ========================================================================= */
+    let preview3DData = null;
+    let loadedPreviewFile = null;
+    let raf3DPending = false;
+    let lastMeshSig = '';
+    const cam3D = { yaw: -0.68, pitch: 0.56, zoom: 1.45, panX: 0, panY: 0, tx: 110, ty: 110, tz: 10 };
+    const pointers3D = new Map();
+    let lastPinchDist3D = 0;
+    let lastPinchMid3D = null;
+    let lastDragPt3D = null;
+
+    function requestDraw3D() {
+      if (raf3DPending) return;
+      raf3DPending = true;
+      requestAnimationFrame(() => { raf3DPending = false; draw3D(); });
+    }
+
+    function resize3DCanvas() {
+      const c = document.getElementById('view3d');
+      if (!c) return;
+      const rect = c.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      const nw = Math.round(rect.width * dpr);
+      const nh = Math.round(rect.height * dpr);
+      if (c.width !== nw || c.height !== nh) {
+        c.width = nw;
+        c.height = nh;
+      }
+    }
+
+    function setActiveCamBtn3D(id) {
+      ['camIso', 'camTop', 'camFront', 'camFit'].forEach(k => {
+        const el = document.getElementById(k);
+        if (el) el.classList.toggle('active', k === id);
+      });
+    }
+
+    function resetCamera3D(mode) {
+      cam3D.panX = 0; cam3D.panY = 0;
+      const vx = state.settings.volX || 220;
+      const vy = state.settings.volY || 220;
+      cam3D.tx = vx / 2; cam3D.ty = vy / 2; cam3D.tz = 10;
+      if (mode === 'top') { cam3D.yaw = 0; cam3D.pitch = 1.54; cam3D.zoom = 1.3; setActiveCamBtn3D('camTop'); }
+      else if (mode === 'front') { cam3D.yaw = 0; cam3D.pitch = 0.08; cam3D.zoom = 1.5; setActiveCamBtn3D('camFront'); }
+      else { cam3D.yaw = -0.68; cam3D.pitch = 0.56; cam3D.zoom = 1.45; setActiveCamBtn3D('camIso'); }
+      requestDraw3D();
+    }
+
+    function fitModel3D() {
+      if (!preview3DData || !preview3DData.layers || !preview3DData.layers.length) return resetCamera3D('iso');
+      const b = preview3DData.bounds;
+      cam3D.tx = (b.min_x + b.max_x) / 2;
+      cam3D.ty = (b.min_y + b.max_y) / 2;
+      cam3D.tz = (b.min_z + b.max_z) / 2;
+      cam3D.panX = 0; cam3D.panY = 0;
+      const span = Math.max(25, b.max_x - b.min_x, b.max_y - b.min_y, b.max_z - b.min_z);
+      cam3D.zoom = Math.max(0.8, Math.min(8.0, 210 / span));
+      cam3D.yaw = -0.68; cam3D.pitch = 0.52;
+      setActiveCamBtn3D('camFit');
+      requestDraw3D();
+    }
+
+    function zoom3D(factor) {
+      cam3D.zoom = Math.max(0.45, Math.min(12.0, cam3D.zoom * factor));
+      requestDraw3D();
+    }
+
+    function project3D(x, y, z, w, h) {
+      const dx = x - cam3D.tx, dy = y - cam3D.ty, dz = z - cam3D.tz;
+      const cy = Math.cos(cam3D.yaw), sy = Math.sin(cam3D.yaw);
+      const rx = dx * cy - dy * sy;
+      const ry = dx * sy + dy * cy;
+      const cp = Math.cos(cam3D.pitch), sp = Math.sin(cam3D.pitch);
+      const rz = ry * cp + dz * sp;
+      const py = -ry * sp + dz * cp;
+      const dist = 480;
+      const scale = (Math.min(w, h) * 0.0042 * cam3D.zoom * dist) / Math.max(60, dist - rz);
+      return [w / 2 + cam3D.panX + rx * scale, h / 2 + cam3D.panY - py * scale];
+    }
+
+    function draw3D() {
+      const c = document.getElementById('view3d');
+      if (!c) return;
+      resize3DCanvas();
+      if (!c.width || !c.height) return;
+      const ctx = c.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const w = c.width / dpr;
+      const h = c.height / dpr;
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const isLight = state.theme === 'light';
+      const vx = state.settings.volX || 220;
+      const vy = state.settings.volY || 220;
+
+      // 1. Build plate grid (20mm cells)
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= vx; i += 20) {
+        const major = i === 0 || i === vx || i === Math.round(vx / 2);
+        ctx.strokeStyle = major
+          ? (isLight ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.20)')
+          : (isLight ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.06)');
+        const a = project3D(i, 0, 0, w, h), b = project3D(i, vy, 0, w, h);
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      }
+      for (let j = 0; j <= vy; j += 20) {
+        const major = j === 0 || j === vy || j === Math.round(vy / 2);
+        ctx.strokeStyle = major
+          ? (isLight ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.20)')
+          : (isLight ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.06)');
+        const a = project3D(0, j, 0, w, h), b = project3D(vx, j, 0, w, h);
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      }
+
+      // Origin axes (X, Y, Z) in crisp monochrome
+      const o = project3D(0, 0, 0, w, h);
+      const ax = project3D(28, 0, 0, w, h);
+      const ay = project3D(0, 28, 0, w, h);
+      const az = project3D(0, 0, 28, w, h);
+      ctx.strokeStyle = isLight ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(o[0], o[1]); ctx.lineTo(ax[0], ax[1]);
+      ctx.moveTo(o[0], o[1]); ctx.lineTo(ay[0], ay[1]);
+      ctx.moveTo(o[0], o[1]); ctx.lineTo(az[0], az[1]);
+      ctx.stroke();
+      ctx.font = '10px JetBrains Mono, monospace';
+      ctx.fillStyle = isLight ? '#000000' : '#ffffff';
+      ctx.fillText('X', ax[0] + 3, ax[1] + 3);
+      ctx.fillText('Y', ay[0] + 3, ay[1] + 3);
+      ctx.fillText('Z', az[0] + 3, az[1] - 2);
+
+      // 2. Extrusion layers
+      if (preview3DData && preview3DData.layers && preview3DData.layers.length) {
+        const layers = preview3DData.layers;
+        const slider = document.getElementById('layerSlider');
+        const showIdx = slider ? Math.min(layers.length - 1, Math.max(0, parseInt(slider.value, 10) || 0)) : layers.length - 1;
+        const total = layers.length;
+
+        // Faint ghost of remaining upper layers
+        if (showIdx < total - 1) {
+          ctx.strokeStyle = isLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)';
+          ctx.lineWidth = 0.75;
+          ctx.beginPath();
+          const step = Math.max(1, Math.floor((total - showIdx) / 28));
+          for (let li = showIdx + 1; li < total; li += step) {
+            const L = layers[li];
+            const segs = L.segments;
+            for (let s = 0; s < segs.length; s += 4) {
+              const p1 = project3D(segs[s], segs[s + 1], L.z, w, h);
+              const p2 = project3D(segs[s + 2], segs[s + 3], L.z, w, h);
+              ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]);
+            }
+          }
+          ctx.stroke();
+        }
+
+        // Printed / scrubbed layers up to showIdx (monochrome depth shading)
+        for (let li = 0; li <= showIdx; li++) {
+          const L = layers[li];
+          const segs = L.segments;
+          if (!segs.length) continue;
+          const isTop = li === showIdx;
+          const frac = total > 1 ? li / (total - 1) : 1;
+          if (isTop) {
+            ctx.strokeStyle = isLight ? '#000000' : '#ffffff';
+            ctx.lineWidth = 1.9;
+          } else {
+            const alpha = (0.28 + 0.52 * frac).toFixed(2);
+            ctx.strokeStyle = isLight ? `rgba(0,0,0,${alpha})` : `rgba(255,255,255,${alpha})`;
+            ctx.lineWidth = 1.05;
+          }
+          ctx.beginPath();
+          for (let s = 0; s < segs.length; s += 4) {
+            const p1 = project3D(segs[s], segs[s + 1], L.z, w, h);
+            const p2 = project3D(segs[s + 2], segs[s + 3], L.z, w, h);
+            ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]);
+          }
+          ctx.stroke();
+        }
+      }
+
+      // 3. Live 3D Nozzle Cone + Drop Crosshair
+      const p = state.printer;
+      if (p.status !== 'Disconnected') {
+        const tip = project3D(p.x, p.y, p.z, w, h);
+        const top = project3D(p.x, p.y, p.z + 16, w, h);
+        const drop = project3D(p.x, p.y, 0, w, h);
+        ctx.save();
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = isLight ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(tip[0], tip[1]); ctx.lineTo(drop[0], drop[1]); ctx.stroke();
+        ctx.restore();
+
+        // Nozzle triangle cone
+        ctx.fillStyle = isLight ? '#000000' : '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(tip[0], tip[1]);
+        ctx.lineTo(top[0] - 5, top[1]);
+        ctx.lineTo(top[0] + 5, top[1]);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    async function loadPreview3D(filename) {
+      if (!filename || loadedPreviewFile === filename) return;
+      loadedPreviewFile = filename;
+      const infoEl = document.getElementById('preview3dInfo');
+      if (infoEl) infoEl.textContent = `Loading ${filename}...`;
+      if (state.activeJob && filename !== state.activeJob.name) {
+        const flw = document.getElementById('followLive');
+        if (flw) flw.checked = false;
+      }
+      const res = await PrinterAPI.getPreview(filename);
+      if (!res.ok || !Array.isArray(res.layers)) {
+        loadedPreviewFile = null;
+        if (infoEl) infoEl.textContent = `Preview unavailable (${filename})`;
+        return;
+      }
+      preview3DData = res;
+      const total = res.layers.length;
+      const slider = document.getElementById('layerSlider');
+      if (slider) {
+        slider.min = 0;
+        slider.max = Math.max(0, total - 1);
+        const isLiveJob = state.activeJob && state.activeJob.name === filename && document.getElementById('followLive')?.checked;
+        slider.value = isLiveJob ? Math.min(state.activeJob.currentLayer || 0, Math.max(0, total - 1)) : Math.max(0, total - 1);
+      }
+      if (infoEl && res.bounds) {
+        const b = res.bounds;
+        const wx = (b.max_x - b.min_x).toFixed(0);
+        const wy = (b.max_y - b.min_y).toFixed(0);
+        const wz = (b.max_z - b.min_z).toFixed(1);
+        const fm = ((res.estimated_filament_mm || 0) / 1000).toFixed(2);
+        infoEl.textContent = `${filename} • ${wx}×${wy}×${wz} mm • ${fm} m`;
+      }
+      onScrubLayer(false);
+      fitModel3D();
+    }
+
+    function previewFileIn3D(filename) {
+      loadedPreviewFile = null;
+      switchView('dashboard');
+      setVisualizerTab('3d');
+      loadPreview3D(filename);
+    }
+
+    function onToggleFollow() {
+      const checked = document.getElementById('followLive')?.checked;
+      if (!checked) return;
+      const slider = document.getElementById('layerSlider');
+      if (state.activeJob) {
+        if (loadedPreviewFile !== state.activeJob.name) {
+          loadPreview3D(state.activeJob.name);
+        } else if (preview3DData && slider) {
+          slider.value = Math.min(state.activeJob.currentLayer || 0, parseInt(slider.max, 10) || 0);
+          onScrubLayer(false);
+        }
+      } else if (preview3DData && slider) {
+        slider.value = slider.max;
+        onScrubLayer(false);
+      }
+    }
+
+    function onScrubLayer(fromUser) {
+      if (fromUser) {
+        const flw = document.getElementById('followLive');
+        if (flw) flw.checked = false;
+      }
+      const slider = document.getElementById('layerSlider');
+      const zLbl = document.getElementById('layerZLabel');
+      const hud = document.getElementById('live3dLayerHud');
+      if (!preview3DData || !preview3DData.layers.length || !slider) {
+        if (zLbl) zLbl.textContent = 'Z 0.00 mm';
+        if (hud) hud.textContent = 'L 0 / 0';
+        return;
+      }
+      const idx = Math.min(preview3DData.layers.length - 1, Math.max(0, parseInt(slider.value, 10) || 0));
+      const L = preview3DData.layers[idx];
+      if (zLbl) zLbl.textContent = `Z ${L.z.toFixed(2)} mm`;
+      const isLive = document.getElementById('followLive')?.checked && state.activeJob && loadedPreviewFile === state.activeJob.name;
+      if (hud) hud.textContent = `${isLive ? 'LIVE ' : ''}L ${idx + 1} / ${preview3DData.layers.length}`;
+      requestDraw3D();
+    }
+
+    function init3DInteractions() {
+      const c = document.getElementById('view3d');
+      if (!c) return;
+      c.addEventListener('pointerdown', (e) => {
+        c.setPointerCapture(e.pointerId);
+        pointers3D.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pointers3D.size === 1) {
+          lastDragPt3D = { x: e.clientX, y: e.clientY };
+        } else if (pointers3D.size === 2) {
+          const pts = [...pointers3D.values()];
+          lastPinchDist3D = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          lastPinchMid3D = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        }
+      });
+      c.addEventListener('pointermove', (e) => {
+        if (!pointers3D.has(e.pointerId)) return;
+        pointers3D.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pointers3D.size === 1 && lastDragPt3D) {
+          const dx = e.clientX - lastDragPt3D.x;
+          const dy = e.clientY - lastDragPt3D.y;
+          lastDragPt3D = { x: e.clientX, y: e.clientY };
+          if (e.buttons === 2 || e.shiftKey) {
+            cam3D.panX += dx; cam3D.panY += dy;
+          } else {
+            cam3D.yaw += dx * 0.008;
+            cam3D.pitch = Math.max(-0.25, Math.min(1.55, cam3D.pitch + dy * 0.008));
+          }
+          setActiveCamBtn3D('');
+          requestDraw3D();
+        } else if (pointers3D.size === 2) {
+          const pts = [...pointers3D.values()];
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+          if (lastPinchDist3D > 0) {
+            cam3D.zoom = Math.max(0.45, Math.min(12.0, cam3D.zoom * (dist / lastPinchDist3D)));
+          }
+          if (lastPinchMid3D) {
+            cam3D.panX += mid.x - lastPinchMid3D.x;
+            cam3D.panY += mid.y - lastPinchMid3D.y;
+          }
+          lastPinchDist3D = dist;
+          lastPinchMid3D = mid;
+          setActiveCamBtn3D('');
+          requestDraw3D();
+        }
+      });
+      const release = (e) => {
+        pointers3D.delete(e.pointerId);
+        if (pointers3D.size === 1) {
+          lastDragPt3D = { ...[...pointers3D.values()][0] };
+        } else {
+          lastDragPt3D = null;
+          lastPinchDist3D = 0;
+          lastPinchMid3D = null;
+        }
+      };
+      c.addEventListener('pointerup', release);
+      c.addEventListener('pointercancel', release);
+      c.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        zoom3D(e.deltaY < 0 ? 1.12 : 0.89);
+      }, { passive: false });
+      c.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+
+    function renderBedMesh(mesh, force = false) {
+      const gridEl = document.getElementById('meshGrid');
+      const statsEl = document.getElementById('meshStats');
+      if (!gridEl || !statsEl) return;
+      if (!mesh || !Array.isArray(mesh.grid) || !mesh.grid.length) return;
+      const sig = JSON.stringify(mesh) + '|' + state.theme;
+      if (!force && sig === lastMeshSig) return;
+      lastMeshSig = sig;
+
+      const cols = mesh.cols || mesh.grid[0].length || 5;
+      gridEl.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+      statsEl.textContent = `Min ${mesh.min.toFixed(3)} mm • Max ${mesh.max.toFixed(3)} mm • Range ${mesh.range.toFixed(3)} mm • ${mesh.enabled ? 'M420 ON' : 'M420 OFF'}`;
+
+      const maxAbs = Math.max(0.05, Math.abs(mesh.min), Math.abs(mesh.max));
+      const isLight = state.theme === 'light';
+      const rows = [...mesh.grid].reverse(); // Top row = back of bed (Y max)
+      gridEl.innerHTML = rows.flatMap(row => row.map(v => {
+        const norm = Math.min(1, Math.abs(v) / maxAbs);
+        const alpha = (0.06 + norm * 0.42).toFixed(2);
+        const bg = isLight ? `rgba(0,0,0,${alpha})` : `rgba(255,255,255,${alpha})`;
+        const fg = norm > 0.65 ? (isLight ? '#ffffff' : '#000000') : 'var(--text-primary)';
+        return `<div class="mesh-cell" style="background:${bg};color:${fg};">${v >= 0 ? '+' : ''}${v.toFixed(3)}</div>`;
+      })).join('');
+    }
+
+    /* =========================================================================
        11. UI SYNCHRONIZATION & 1-SECOND SIMULATION TICK
        ========================================================================= */
     function updateUI() {
@@ -2957,8 +3780,12 @@
         if (state.activeView === 'dashboard') {
           drawThermalChart();
           drawBuildPlate();
+          resize3DCanvas();
+          requestDraw3D();
         }
       });
+
+      init3DInteractions();
 
       // Apply saved theme mode (defaults to 'system' -> follows OS dark/light)
       applyThemeMode(localStorage.getItem('fq_theme_mode') || 'system');
@@ -2979,6 +3806,7 @@
       updateUI();
       drawThermalChart();
       drawBuildPlate();
+      setVisualizerTab('3d');
 
       if (!state.settings.simulationMode) {
         connectWebSocket();
