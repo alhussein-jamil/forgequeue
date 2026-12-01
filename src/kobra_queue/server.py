@@ -613,6 +613,16 @@ class PrinterManager:
                     self.queue.insert(target, item)
                     return
 
+    def reorder_queue(self, order_ids: list[str]) -> None:
+        with self._lock:
+            by_id = {j.id: j for j in self.queue}
+            reordered = [by_id[jid] for jid in order_ids if jid in by_id]
+            seen = {j.id for j in reordered}
+            for j in self.queue:
+                if j.id not in seen:
+                    reordered.append(j)
+            self.queue = reordered
+
     def requeue_history(self, job_id: str, submitted_by: str = "User") -> QueueItem:
         with self._lock:
             found = next((h for h in self.history if h.id == job_id), None)
@@ -955,6 +965,10 @@ class QtyRequest(BaseModel):
     delta: int
 
 
+class ReorderRequest(BaseModel):
+    order: list[str]
+
+
 def create_app(manager: PrinterManager) -> FastAPI:
     app = FastAPI(title="Kobra Neo Print Queue")
 
@@ -967,10 +981,36 @@ def create_app(manager: PrinterManager) -> FastAPI:
         return manager.snapshot()
 
     @app.get("/api/files")
-    def list_available_files() -> dict[str, list[str]]:
+    def list_available_files() -> dict[str, Any]:
         sliced = sorted(p.name for p in manager.sliced_dir.glob("*.gcode")) if manager.sliced_dir.exists() else []
         queued = sorted(p.name for p in manager.upload_dir.glob("*.gcode")) if manager.upload_dir.exists() else []
-        return {"sliced_gripper": sliced, "queue_dir": queued}
+        meta: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for folder in (manager.upload_dir, manager.sliced_dir):
+            if not folder.exists():
+                continue
+            for p in sorted(folder.glob("*.gcode")):
+                if p.name in seen:
+                    continue
+                seen.add(p.name)
+                meta.append(
+                    {
+                        "name": p.name,
+                        "size_mb": round(p.stat().st_size / (1024 * 1024), 2),
+                        "source": folder.name,
+                    }
+                )
+        return {"sliced_gripper": sliced, "queue_dir": queued, "files": meta}
+
+    @app.delete("/api/files/{filename}")
+    def delete_library_file(filename: str) -> dict[str, bool]:
+        safe_name = Path(filename).name
+        for folder in (manager.upload_dir, manager.sliced_dir):
+            cand = folder / safe_name
+            if cand.is_file():
+                cand.unlink()
+                return {"ok": True}
+        raise HTTPException(status_code=404, detail=f"File not found: {safe_name}")
 
     @app.get("/api/gcode/{filename}/preview")
     def gcode_preview(filename: str) -> dict:
@@ -1025,6 +1065,11 @@ def create_app(manager: PrinterManager) -> FastAPI:
     @app.post("/api/queue/{job_id}/top")
     def move_top(job_id: str) -> dict[str, bool]:
         manager.move_job_to_top(job_id)
+        return {"ok": True}
+
+    @app.put("/api/queue/reorder")
+    def reorder_queue_api(req: ReorderRequest) -> dict[str, bool]:
+        manager.reorder_queue(req.order)
         return {"ok": True}
 
     @app.post("/api/history/{job_id}/requeue")
