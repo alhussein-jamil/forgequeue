@@ -33,38 +33,46 @@
   </script>
   <style>
     /* =========================================================================
-       THEME DESIGN TOKENS (Dark Default + Light Mode)
+       PURE MONOCHROME BLACK & WHITE THEME (Follows System by Default)
        ========================================================================= */
     :root, [data-theme="dark"] {
-      --bg-canvas: #090B10;
-      --bg-card: #11151D;
-      --bg-surface: #171C26;
-      --bg-surface-hover: #1E2533;
-      --border-subtle: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(255, 255, 255, 0.16);
-      --text-primary: #F1F5F9;
-      --text-secondary: #94A3B8;
-      --text-muted: #64748B;
-      --grid-line: rgba(255, 255, 255, 0.06);
-      --grid-major: rgba(255, 255, 255, 0.14);
-      --terminal-bg: #07090D;
-      --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.35);
+      --bg-canvas: #000000;
+      --bg-card: #0a0a0a;
+      --bg-surface: #121212;
+      --bg-surface-hover: #1c1c1c;
+      --border-subtle: #1f1f1f;
+      --border-strong: #363636;
+      --text-primary: #ffffff;
+      --text-secondary: #a3a3a3;
+      --text-muted: #737373;
+      --accent: #ffffff;
+      --accent-contrast: #000000;
+      --accent-soft: rgba(255, 255, 255, 0.1);
+      --accent-border: rgba(255, 255, 255, 0.25);
+      --grid-line: rgba(255, 255, 255, 0.07);
+      --grid-major: rgba(255, 255, 255, 0.22);
+      --terminal-bg: #000000;
+      --shadow-card: none;
     }
 
     [data-theme="light"] {
-      --bg-canvas: #F1F4F9;
-      --bg-card: #FFFFFF;
-      --bg-surface: #F8FAFC;
-      --bg-surface-hover: #EEF2F7;
-      --border-subtle: rgba(15, 23, 42, 0.09);
-      --border-strong: rgba(15, 23, 42, 0.18);
-      --text-primary: #0F172A;
-      --text-secondary: #475569;
-      --text-muted: #64748B;
-      --grid-line: rgba(15, 23, 42, 0.06);
-      --grid-major: rgba(15, 23, 42, 0.15);
-      --terminal-bg: #0F172A;
-      --shadow-card: 0 2px 12px rgba(15, 23, 42, 0.06);
+      --bg-canvas: #ffffff;
+      --bg-card: #ffffff;
+      --bg-surface: #f5f5f5;
+      --bg-surface-hover: #e8e8e8;
+      --border-subtle: #e5e5e5;
+      --border-strong: #bdbdbd;
+      --text-primary: #000000;
+      --text-secondary: #4a4a4a;
+      --text-muted: #737373;
+      --accent: #000000;
+      --accent-contrast: #ffffff;
+      --accent-soft: rgba(0, 0, 0, 0.08);
+      --accent-border: rgba(0, 0, 0, 0.22);
+      --grid-line: rgba(0, 0, 0, 0.07);
+      --grid-major: rgba(0, 0, 0, 0.22);
+      --terminal-bg: #f8f8f8;
+      --shadow-card: none;
     }
 
     * {
@@ -132,8 +140,8 @@
 
     .input-field:focus {
       outline: none;
-      border-color: #06B6D4;
-      box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.18);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
     }
 
     /* Custom Precision Range Sliders */
@@ -141,7 +149,7 @@
       -webkit-appearance: none;
       appearance: none;
       width: 100%;
-      height: 6px;
+      height: 5px;
       border-radius: 999px;
       background: var(--bg-surface-hover);
       border: 1px solid var(--border-subtle);
@@ -151,13 +159,13 @@
     input[type="range"]::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
-      width: 16px;
-      height: 16px;
+      width: 15px;
+      height: 15px;
       border-radius: 50%;
-      background: #06B6D4;
+      background: var(--accent);
       border: 2px solid var(--bg-card);
       cursor: pointer;
-      box-shadow: 0 0 0 1px rgba(6, 182, 212, 0.4);
+      box-shadow: 0 0 0 1px var(--border-strong);
       transition: transform 0.12s ease;
     }
 
@@ -181,8 +189,8 @@
     }
 
     .toggle-switch[data-checked="true"] {
-      background-color: #10B981;
-      border-color: #10B981;
+      background-color: var(--accent);
+      border-color: var(--accent);
     }
 
     .toggle-switch::after {
@@ -192,12 +200,12 @@
       width: 16px;
       height: 16px;
       border-radius: 50%;
-      background-color: #FFFFFF;
-      transition: transform 0.2s ease;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+      background-color: var(--text-primary);
+      transition: transform 0.2s ease, background-color 0.2s ease;
     }
 
     .toggle-switch[data-checked="true"]::after {
+      background-color: var(--accent-contrast);
       transform: translateX(18px);
     }
 
@@ -277,9 +285,36 @@
     }
 
     .nav-item.active {
-      background-color: rgba(6, 182, 212, 0.12);
-      color: #06B6D4;
-      border-color: rgba(6, 182, 212, 0.28);
+      background-color: var(--accent) !important;
+      color: var(--accent-contrast) !important;
+      border-color: var(--accent) !important;
+    }
+
+    /* Monochrome overrides for colored utility accents (keep E-STOP red for safety) */
+    .text-cyan-400, .text-emerald-400, .text-amber-400, .text-amber-500, .text-rose-400 {
+      color: var(--text-primary) !important;
+    }
+    .bg-cyan-500\/15, .bg-cyan-500\/20, .bg-emerald-500\/15, .bg-amber-500\/15, .bg-amber-500\/20 {
+      background-color: var(--accent-soft) !important;
+    }
+    .bg-emerald-600, .bg-cyan-600 {
+      background-color: var(--accent) !important;
+      color: var(--accent-contrast) !important;
+    }
+    .bg-emerald-600:hover, .bg-cyan-600:hover {
+      opacity: 0.88;
+    }
+    .bg-emerald-500, .bg-amber-500, .bg-rose-400 {
+      background-color: var(--accent) !important;
+    }
+    .border-cyan-500\/30, .border-cyan-500\/40, .border-emerald-500\/30, .border-amber-500\/40 {
+      border-color: var(--accent-border) !important;
+    }
+    #progressRingCircle {
+      stroke: var(--accent) !important;
+    }
+    #consoleOutput {
+      color: var(--text-primary);
     }
   </style>
 </head>
@@ -397,9 +432,10 @@
 
         <!-- Right: Theme Toggle & E-STOP -->
         <div class="flex items-center gap-2.5 shrink-0">
-          <button onclick="toggleTheme()" id="themeToggleBtn" title="Toggle Dark/Light Theme" class="surface-btn p-2 flex items-center justify-center">
-            <svg id="themeIconSun" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
-            <svg id="themeIconMoon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <button onclick="toggleTheme()" id="themeToggleBtn" title="Theme: System / Black / White" class="surface-btn px-2.5 py-1.5 flex items-center gap-1.5 font-mono text-[11px] font-semibold">
+            <svg id="themeIconSun" class="w-3.5 h-3.5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+            <svg id="themeIconMoon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            <span id="themeModeLabel">SYS</span>
           </button>
 
           <button onclick="requestEmergencyStop()" class="px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-500 active:bg-red-700 text-white font-mono font-bold text-xs tracking-wider flex items-center gap-1.5 shadow-lg shadow-red-600/25 border border-red-400/40 transition-all">
@@ -1734,12 +1770,13 @@
       document.querySelectorAll('[data-nav]').forEach(btn => {
         const active = btn.dataset.nav === viewId;
         btn.classList.toggle('active', active);
-        btn.style.color = active ? '#06B6D4' : 'var(--text-secondary)';
+        btn.style.color = active ? 'var(--accent-contrast)' : 'var(--text-secondary)';
       });
 
       document.querySelectorAll('[data-mnav]').forEach(btn => {
         const active = btn.dataset.mnav === viewId;
-        btn.style.color = active ? '#06B6D4' : 'var(--text-secondary)';
+        btn.style.color = active ? 'var(--text-primary)' : 'var(--text-muted)';
+        btn.style.fontWeight = active ? '700' : '500';
       });
 
       if (viewId === 'dashboard') {
@@ -1758,14 +1795,31 @@
       setTimeout(() => { drawThermalChart(); drawBuildPlate(); }, 220);
     }
 
-    function toggleTheme() {
-      state.theme = state.theme === 'dark' ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', state.theme);
-      document.getElementById('themeIconSun').classList.toggle('hidden', state.theme === 'dark');
-      document.getElementById('themeIconMoon').classList.toggle('hidden', state.theme === 'light');
+    const _sysDarkMQ = window.matchMedia('(prefers-color-scheme: dark)');
+    function applyThemeMode(mode) {
+      state.themeMode = mode; // 'system' | 'dark' | 'light'
+      localStorage.setItem('fq_theme_mode', mode);
+      const resolved = mode === 'system' ? (_sysDarkMQ.matches ? 'dark' : 'light') : mode;
+      state.theme = resolved;
+      document.documentElement.setAttribute('data-theme', resolved);
+      document.getElementById('themeIconSun').classList.toggle('hidden', resolved === 'dark');
+      document.getElementById('themeIconMoon').classList.toggle('hidden', resolved === 'light');
+      const lbl = document.getElementById('themeModeLabel');
+      if (lbl) lbl.textContent = mode === 'system' ? 'SYS' : (mode === 'dark' ? 'BLK' : 'WHT');
       drawThermalChart();
       drawBuildPlate();
     }
+
+    function toggleTheme() {
+      const order = ['system', 'dark', 'light'];
+      const next = order[(order.indexOf(state.themeMode || 'system') + 1) % order.length];
+      applyThemeMode(next);
+      showToast(`Theme: ${next === 'system' ? 'System' : (next === 'dark' ? 'Black' : 'White')}`, 'info');
+    }
+
+    _sysDarkMQ.addEventListener('change', () => {
+      if ((state.themeMode || 'system') === 'system') applyThemeMode('system');
+    });
 
     /* =========================================================================
        5. EMERGENCY STOP & PRINTER CONTROLS
@@ -2634,10 +2688,13 @@
         ctx.restore();
       };
 
-      drawSeries(state.thermalHistory.hotendTarget, 'rgba(245, 158, 11, 0.5)', true);
-      drawSeries(state.thermalHistory.bedTarget, 'rgba(251, 113, 133, 0.5)', true);
-      drawSeries(state.thermalHistory.hotendActual, '#F59E0B', false);
-      drawSeries(state.thermalHistory.bedActual, '#FB7185', false);
+      const cs = getComputedStyle(document.documentElement);
+      const fg = cs.getPropertyValue('--text-primary').trim() || '#ffffff';
+      const muted = cs.getPropertyValue('--text-muted').trim() || '#737373';
+      drawSeries(state.thermalHistory.hotendTarget, muted, true);
+      drawSeries(state.thermalHistory.bedTarget, muted, true);
+      drawSeries(state.thermalHistory.hotendActual, fg, false);
+      drawSeries(state.thermalHistory.bedActual, muted, false);
     }
 
     function drawBuildPlate() {
@@ -2672,11 +2729,15 @@
         ctx.beginPath(); ctx.moveTo(ox, oy + pos); ctx.lineTo(ox + size, oy + pos); ctx.stroke();
       }
 
+      const cs = getComputedStyle(document.documentElement);
+      const fg = cs.getPropertyValue('--text-primary').trim() || '#ffffff';
+      const muted = cs.getPropertyValue('--text-muted').trim() || '#737373';
+
       // Extruded Toolpath
       const pts = state.printer.toolpathPoints;
       if (pts.length > 1) {
         ctx.beginPath();
-        ctx.strokeStyle = '#06B6D4';
+        ctx.strokeStyle = fg;
         ctx.lineWidth = 2;
         pts.forEach((p, idx) => {
           const px = ox + (p.x / state.settings.volX) * size;
@@ -2689,12 +2750,12 @@
       // Nozzle Crosshair
       const nx = ox + (state.printer.x / state.settings.volX) * size;
       const ny = oy + size - (state.printer.y / state.settings.volY) * size;
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.5)';
+      ctx.strokeStyle = muted;
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(nx - 10, ny); ctx.lineTo(nx + 10, ny); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(nx, ny - 10); ctx.lineTo(nx, ny + 10); ctx.stroke();
 
-      ctx.fillStyle = '#F59E0B';
+      ctx.fillStyle = fg;
       ctx.beginPath(); ctx.arc(nx, ny, 4.5, 0, Math.PI * 2); ctx.fill();
     }
 
@@ -2898,6 +2959,9 @@
           drawBuildPlate();
         }
       });
+
+      // Apply saved theme mode (defaults to 'system' -> follows OS dark/light)
+      applyThemeMode(localStorage.getItem('fq_theme_mode') || 'system');
 
       // Sync settings form inputs with live defaults
       document.getElementById('setApiUrl').value = state.settings.apiUrl;
