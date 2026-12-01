@@ -1,0 +1,1272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#000000" />
+  <title>Kobra Neo — Print Control</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #0a0a0a;
+      --surface-2: #121212;
+      --surface-3: #1c1c1c;
+      --border: #1f1f1f;
+      --border-hi: #333333;
+      --text: #f5f5f5;
+      --muted: #737373;
+      --hotend: #ff6b2b;
+      --bed: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --r: 12px;
+      --r-sm: 8px;
+      --h-ctrl: 34px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      line-height: 1.4;
+      min-height: 100vh;
+      overflow-x: hidden;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #000; }
+    ::-webkit-scrollbar-thumb { background: #262626; border-radius: 99px; }
+
+    /* Header */
+    header {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(0, 0, 0, 0.94);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .hdr-inner {
+      max-width: 1440px; width: 100%; margin: 0 auto;
+      height: 54px; padding: 0 16px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); flex-shrink: 0; }
+    .dot.idle { background: var(--green); }
+    .dot.printing { background: var(--hotend); box-shadow: 0 0 10px var(--hotend); animation: pulse 1.6s infinite; }
+    .dot.cooldown, .dot.ejecting, .dot.calibrating { background: var(--bed); }
+    .dot.paused, .dot.awaiting_clear { background: var(--amber); animation: pulse 1.2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    .brand h1 { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+    .badge {
+      display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px;
+      font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
+    }
+    .badge.printing { color: var(--green); border-color: rgba(34,197,94,0.35); background: rgba(34,197,94,0.1); }
+    .badge.cooldown, .badge.ejecting, .badge.calibrating { color: var(--bed); border-color: rgba(56,189,248,0.35); background: rgba(56,189,248,0.1); }
+    .badge.paused, .badge.awaiting_clear { color: var(--amber); border-color: rgba(245,158,11,0.4); background: rgba(245,158,11,0.12); }
+    .badge.error, .badge.disconnected, .badge.failed, .badge.cancelled { color: var(--red); border-color: rgba(239,68,68,0.35); background: rgba(239,68,68,0.1); }
+    .badge.done { color: var(--green); }
+
+    .hdr-temps {
+      display: inline-flex; align-items: center; gap: 10px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px;
+      padding: 0 10px; height: 28px; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--border); white-space: nowrap;
+    }
+    .hdr-right { display: flex; align-items: center; gap: 8px; }
+
+    /* Awaiting Clear Banner */
+    .clear-banner {
+      display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      padding: 12px 16px; background: #140f00; border-bottom: 1px solid var(--amber); color: #fde68a;
+    }
+    .clear-banner.show { display: flex; }
+
+    /* Unified Controls */
+    input, select, button {
+      font: inherit; color: var(--text); background: var(--surface-2);
+      border: 1px solid var(--border); border-radius: var(--r-sm);
+      height: var(--h-ctrl); padding: 0 10px; font-size: 12.5px;
+      transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.08s;
+    }
+    input:focus, select:focus { outline: none; border-color: #525252; background: #161616; }
+    button {
+      cursor: pointer; font-weight: 500;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      white-space: nowrap; touch-action: manipulation;
+    }
+    button:hover { background: var(--surface-3); border-color: var(--border-hi); }
+    button:active { transform: scale(0.97); }
+    button.primary { background: #ffffff; color: #000000; border-color: #ffffff; font-weight: 600; }
+    button.primary:hover { background: #e5e5e5; border-color: #e5e5e5; }
+    button.danger { background: rgba(239,68,68,0.14); color: #fca5a5; border-color: rgba(239,68,68,0.45); font-weight: 600; }
+    button.danger:hover { background: #dc2626; color: #fff; border-color: #ef4444; }
+    button.warn { background: rgba(245,158,11,0.14); color: #fcd34d; border-color: rgba(245,158,11,0.4); }
+    button.warn:hover { background: rgba(245,158,11,0.25); }
+    button.active { background: #ffffff; color: #000000; border-color: #ffffff; font-weight: 600; }
+    button.icon { width: 32px; height: 32px; padding: 0; font-size: 13px; }
+    button.sm { height: 28px; padding: 0 9px; font-size: 12px; }
+    button.link {
+      background: transparent; border: none; height: auto; padding: 0;
+      color: var(--text); font-weight: 600; font-size: 13px; justify-content: flex-start;
+      max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: block; text-align: left;
+    }
+    button.link:hover { color: var(--bed); background: transparent; }
+
+    /* Main Grid */
+    main {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 16px;
+      padding: 16px;
+      max-width: 1440px;
+      margin: 0 auto;
+      align-items: start;
+    }
+    .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 15px;
+    }
+    .card-hd {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 12px;
+    }
+    .card-title { font-size: 13px; font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .between { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .divider { height: 1px; background: var(--border); margin: 12px 0; }
+
+    /* 3D Viewer */
+    .viewer-wrap {
+      position: relative; background: #000000;
+      border: 1px solid var(--border); border-radius: 10px;
+      overflow: hidden; height: 420px;
+    }
+    #view3d {
+      width: 100%; height: 100%; display: block;
+      cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    #view3d:active { cursor: grabbing; }
+    .hud-top, .hud-bot {
+      position: absolute; left: 10px; right: 10px;
+      display: flex; justify-content: space-between; align-items: center; gap: 6px; pointer-events: none;
+    }
+    .hud-top { top: 10px; }
+    .hud-bot { bottom: 10px; align-items: flex-end; }
+    .chip {
+      background: rgba(0, 0, 0, 0.78); border: 1px solid var(--border);
+      padding: 4px 8px; border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; color: #d4d4d4;
+    }
+    .zoom-col { display: flex; flex-direction: column; gap: 4px; pointer-events: auto; }
+    .zoom-col button { width: 32px; height: 32px; padding: 0; background: rgba(10,10,10,0.9); font-size: 15px; }
+    .layer-bar { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+    .layer-bar input[type="range"] { flex: 1; height: 22px; padding: 0; background: transparent; border: none; accent-color: #ffffff; cursor: pointer; }
+    .chk-inline { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: #d4d4d4; font-size: 12px; white-space: nowrap; }
+    .chk-inline input { width: 15px; height: 15px; height: auto; accent-color: #ffffff; }
+
+    /* Telemetry */
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+    .metric {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: var(--r-sm); padding: 10px 8px; text-align: center;
+    }
+    .metric-k { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .metric-v { font-size: 17px; font-weight: 600; margin-top: 3px; letter-spacing: -0.02em; }
+    .metric-s { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .speed-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm);
+      padding: 8px 10px; margin-bottom: 10px;
+    }
+    .spd-presets { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+    .prog-track { height: 5px; background: #171717; border-radius: 99px; overflow: hidden; margin-bottom: 10px; }
+    .prog-fill { height: 100%; width: 0%; background: #ffffff; transition: width 0.3s ease; }
+    #tempChart { width: 100%; height: 145px; display: block; background: #000000; border: 1px solid var(--border); border-radius: var(--r-sm); }
+
+    /* Segmented Tabs (Desktop) */
+    .seg-tabs {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 4px;
+    }
+    .seg-btn {
+      background: transparent; border: none; color: var(--muted); height: 32px;
+      border-radius: 7px; font-size: 12.5px; font-weight: 500;
+    }
+    .seg-btn:hover { color: var(--text); background: var(--surface-2); }
+    .seg-btn.active { background: #ffffff; color: #000000; font-weight: 600; }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    /* Options */
+    .opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    .opt {
+      display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm);
+      cursor: pointer;
+    }
+    .opt:hover { border-color: var(--border-hi); }
+    .opt input { width: 15px; height: 15px; margin-top: 2px; accent-color: #ffffff; flex-shrink: 0; }
+    .opt b { display: block; font-size: 12px; font-weight: 600; }
+    .opt small { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+    /* Upload & Queue Cards */
+    .upload-box {
+      border: 1px dashed #333333; border-radius: var(--r-sm); padding: 10px 12px;
+      margin-bottom: 10px; background: #050505;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .upload-box.drag { border-color: #ffffff; background: #111111; }
+    .file-btn {
+      display: inline-flex; align-items: center; height: 30px; padding: 0 10px;
+      border-radius: 7px; background: var(--surface-2); border: 1px solid var(--border-hi);
+      cursor: pointer; font-size: 12px; font-weight: 500;
+    }
+    .q-list { display: flex; flex-direction: column; gap: 7px; max-height: 350px; overflow-y: auto; }
+    .q-card {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm);
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .q-card:hover { border-color: var(--border-hi); }
+
+    /* Sliders & Jog */
+    .ctrl-row {
+      display: grid; grid-template-columns: 64px 1fr 68px 54px; gap: 8px; align-items: center;
+      margin-bottom: 10px;
+    }
+    .ctrl-row input[type="range"] { padding: 0; border: none; background: transparent; accent-color: #ffffff; height: 22px; }
+    .jog-sections { display: grid; grid-template-columns: 1.2fr 0.8fr 0.9fr; gap: 8px; }
+    .jog-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 10px; }
+    .jog-hd { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+    .xy-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+    .col-pad { display: grid; grid-template-columns: 1fr; gap: 5px; }
+
+    /* Bed Mesh */
+    .mesh-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 10px; }
+    .mesh-cell {
+      border-radius: 7px; padding: 10px 4px; text-align: center;
+      font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; font-weight: 600;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+
+    /* Console */
+    .console {
+      background: #000000; border: 1px solid var(--border); border-radius: var(--r-sm);
+      height: 310px; overflow-y: auto; padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px; line-height: 1.5;
+    }
+    .log-ERROR { color: var(--red); }
+    .log-WARNING { color: var(--amber); }
+    .log-INFO { color: #a3a3a3; }
+
+    /* Mobile Bottom Nav */
+    .m-nav { display: none; }
+
+    @media (max-width: 960px) {
+      :root { --h-ctrl: 38px; }
+      .hdr-inner { padding: 0 10px; height: 52px; gap: 6px; }
+      .brand { gap: 6px; }
+      .brand h1 { display: none; }
+      .hdr-temps { padding: 0 8px; gap: 6px; font-size: 11.5px; }
+      .hdr-right { gap: 6px; }
+      .hide-m { display: none !important; }
+      main { grid-template-columns: 1fr; padding: 10px 10px 84px; gap: 10px; }
+      .card { padding: 12px; }
+      .viewer-wrap { height: 300px; }
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+      .speed-bar { flex-direction: column; align-items: stretch; gap: 8px; }
+      .speed-bar > .row { justify-content: center; }
+      .spd-presets { width: 100%; }
+      .ctrl-row { grid-template-columns: 54px 1fr 58px 48px; gap: 6px; }
+      .opts { grid-template-columns: 1fr; }
+      .jog-sections { grid-template-columns: 1fr; }
+      .seg-tabs { display: none; }
+
+      .m-view { display: none; }
+      .m-view.m-active { display: flex; }
+      .tab-pane, .tab-pane.active { display: none; }
+      .tab-pane.m-active { display: block; }
+
+      button.icon { width: 34px; height: 34px; }
+      button.sm { height: 34px; padding: 0 10px; }
+
+      .m-nav {
+        display: grid; grid-template-columns: repeat(5, 1fr);
+        position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
+        background: rgba(0, 0, 0, 0.96);
+        backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+        border-top: 1px solid var(--border);
+        padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+        gap: 4px;
+      }
+      .m-nav button {
+        flex-direction: column; gap: 3px; height: 48px; padding: 4px 2px;
+        background: transparent; border: none; color: var(--muted); font-size: 10.5px; border-radius: 8px;
+      }
+      .m-nav button.active { background: #171717; color: #ffffff; font-weight: 600; }
+      .m-nav svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="hdr-inner">
+      <div class="brand">
+        <span id="statusDot" class="dot"></span>
+        <h1>Kobra Neo</h1>
+        <span id="stateBadge" class="badge disconnected">OFFLINE</span>
+        <div class="hdr-temps">
+          <span style="color:var(--hotend)" id="hdrHotend">0°</span>
+          <span style="color:#404040">/</span>
+          <span style="color:var(--bed)" id="hdrBed">0°</span>
+        </div>
+        <span id="usersPill" class="muted hide-m">1 online</span>
+      </div>
+      <div class="hdr-right">
+        <input id="userName" type="text" value="Operator" aria-label="User name" class="hide-m" style="width:82px; height:30px;" />
+        <button class="sm" onclick="connectPrinter()">Connect</button>
+        <button class="sm hide-m" onclick="disconnectPrinter()">Disconnect</button>
+        <button class="sm danger" onclick="estop()">E-STOP</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="clearBanner" class="clear-banner">
+    <div>
+      <strong>Bed Clear Required:</strong>
+      <span id="clearPromptText">Remove the finished part before starting the next job.</span>
+    </div>
+    <div class="row">
+      <button class="primary sm" onclick="confirmBedClear()">Bed Clear — Start Next</button>
+      <button class="danger sm" onclick="estop()">Stop</button>
+    </div>
+  </div>
+
+  <main>
+    <!-- LEFT: 3D LIVE VIEW + TELEMETRY -->
+    <div id="secLive" class="col m-view m-active">
+      <div class="card">
+        <div class="card-hd">
+          <span class="card-title" id="previewTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">3D Toolpath</span>
+          <div class="row">
+            <button id="camIso" class="sm cam-btn active" onclick="resetCamera('iso')">Iso</button>
+            <button id="camTop" class="sm cam-btn" onclick="resetCamera('top')">Top</button>
+            <button id="camFront" class="sm cam-btn" onclick="resetCamera('front')">Front</button>
+            <button id="camFit" class="sm cam-btn" onclick="fitModel()">Fit</button>
+          </div>
+        </div>
+        <div class="viewer-wrap">
+          <canvas id="view3d"></canvas>
+          <div class="hud-top">
+            <div id="previewBounds" class="chip">220 × 220 mm</div>
+            <div id="previewLayerInfo" class="chip">L 0 / 0</div>
+          </div>
+          <div class="hud-bot">
+            <div id="xyzHud" class="chip">X:0.0 Y:0.0 Z:0.00</div>
+            <div class="zoom-col">
+              <button type="button" aria-label="Zoom in" onclick="zoomBy(1.25)">+</button>
+              <button type="button" aria-label="Zoom out" onclick="zoomBy(0.8)">−</button>
+            </div>
+          </div>
+        </div>
+        <div class="layer-bar">
+          <label class="chk-inline">
+            <input type="checkbox" id="followLive" checked onchange="onToggleFollow()" /> Follow
+          </label>
+          <input id="layerSlider" type="range" min="0" max="0" value="0" oninput="onScrubLayer(true)" />
+          <span id="layerZLabel" class="muted" style="min-width:64px;text-align:right;">Z 0.00</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <span class="card-title">Live Telemetry</span>
+          <span id="etaInfo" class="muted">Offline</span>
+        </div>
+        <div class="metrics">
+          <div class="metric">
+            <div class="metric-k">Hotend</div>
+            <div class="metric-v" id="hotendVal" style="color:var(--hotend)">0.0°C</div>
+            <div class="metric-s" id="hotendTarget">Target 0°C</div>
+          </div>
+          <div class="metric">
+            <div class="metric-k">Bed</div>
+            <div class="metric-v" id="bedVal" style="color:var(--bed)">0.0°C</div>
+            <div class="metric-s" id="bedTarget">Target 0°C</div>
+          </div>
+          <div class="metric">
+            <div class="metric-k">Progress</div>
+            <div class="metric-v" id="progressVal">0.0%</div>
+            <div class="metric-s" id="cmdCount">0 / 0</div>
+          </div>
+          <div class="metric">
+            <div class="metric-k">Z-Offset / Fan</div>
+            <div class="metric-v" id="zOffsetVal">0.00 mm</div>
+            <div class="metric-s" id="fanFlowVal">Fan 0% • Flow 100%</div>
+          </div>
+        </div>
+
+        <div class="speed-bar">
+          <div class="row">
+            <span style="font-weight:600">Speed</span>
+            <input id="quickSpeedIn" type="number" min="10" max="300" step="5" value="100"
+                   style="width:66px;height:28px;" onkeydown="if(event.key==='Enter') applySpeedInput('quickSpeedIn')" />
+            <span class="muted">%</span>
+            <button class="sm primary" onclick="applySpeedInput('quickSpeedIn')">Set</button>
+          </div>
+          <div class="spd-presets">
+            <button class="sm spd-btn" data-spd="50" onclick="setSpeed(50)">50%</button>
+            <button class="sm spd-btn active" data-spd="100" onclick="setSpeed(100)">100%</button>
+            <button class="sm spd-btn" data-spd="150" onclick="setSpeed(150)">150%</button>
+            <button class="sm spd-btn" data-spd="200" onclick="setSpeed(200)">200%</button>
+            <button class="sm spd-btn" data-spd="300" onclick="setSpeed(300)">300%</button>
+          </div>
+        </div>
+
+        <div class="prog-track"><div id="progressFill" class="prog-fill"></div></div>
+        <canvas id="tempChart"></canvas>
+      </div>
+    </div>
+
+    <!-- RIGHT: 4 UNIFIED TABS -->
+    <div id="secRight" class="col">
+      <div class="seg-tabs">
+        <button class="seg-btn active" onclick="openTab('tabQueue', this)">Queue (<span id="queueTabCount">0</span>)</button>
+        <button class="seg-btn" onclick="openTab('tabControl', this)">Control</button>
+        <button class="seg-btn" onclick="openTab('tabCal', this)">Calibrate</button>
+        <button class="seg-btn" onclick="openTab('tabConsole', this)">Console</button>
+      </div>
+
+      <!-- TAB 1: QUEUE -->
+      <div id="tabQueue" class="tab-pane active">
+        <div class="card">
+          <div class="card-hd">
+            <span class="card-title">Print Queue</span>
+            <div class="row">
+              <button class="sm primary" onclick="startQueue()">Start Queue</button>
+              <button class="sm warn" id="btnPause" onclick="togglePause()">Pause</button>
+              <button class="sm" onclick="skipCooldown()">Skip Cool</button>
+            </div>
+          </div>
+
+          <div class="opts">
+            <label class="opt">
+              <input type="checkbox" id="optAutoPush" checked onchange="saveOptions()" />
+              <span><b>Auto-Push</b><small id="autoPushHint">Cool &amp; eject</small></span>
+            </label>
+            <label class="opt">
+              <input type="checkbox" id="optRecalG29" onchange="saveOptions()" />
+              <span><b>Recalibrate G29</b><small>OFF = saved mesh</small></span>
+            </label>
+            <label class="opt">
+              <input type="checkbox" id="optPauseAfter" onchange="saveOptions()" />
+              <span><b>Pause After</b><small>Stop after job</small></span>
+            </label>
+          </div>
+
+          <div id="dropzone" class="upload-box">
+            <div class="row">
+              <label class="file-btn">Choose .gcode<input id="fileInput" type="file" accept=".gcode" style="display:none" onchange="onFilePicked()" /></label>
+              <span id="pickedFileName" class="muted" style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">or drop file</span>
+            </div>
+            <div class="row">
+              <span class="muted">×</span>
+              <input id="uploadQty" type="number" min="1" value="1" style="width:52px;height:30px;" />
+              <button class="sm primary" onclick="uploadFile()">Upload</button>
+            </div>
+          </div>
+
+          <div class="row" style="margin-bottom:12px;">
+            <select id="existingFiles" style="flex:1;min-width:120px;"></select>
+            <span class="muted">×</span>
+            <input id="existingQty" type="number" min="1" value="1" style="width:52px;" />
+            <button class="primary" onclick="queueExisting()">Add</button>
+          </div>
+
+          <div id="queueBody" class="q-list"></div>
+        </div>
+
+        <div class="card" style="margin-top:14px;">
+          <div class="card-hd">
+            <span class="card-title">Completed History</span>
+            <span id="historyCount" class="muted">0 jobs</span>
+          </div>
+          <div id="historyBody" class="q-list" style="max-height:150px;"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: CONTROL (LIVE TUNE + MOTION + EJECTION) -->
+      <div id="tabControl" class="tab-pane">
+        <div class="card">
+          <div class="card-hd">
+            <span class="card-title">Live Tuning</span>
+            <span class="muted">Works mid-print</span>
+          </div>
+
+          <div class="ctrl-row">
+            <span>Speed %</span>
+            <input id="tuneSpeed" type="range" min="10" max="300" step="5" value="100" oninput="document.getElementById('tuneSpeedIn').value=this.value" />
+            <input id="tuneSpeedIn" type="number" min="10" max="300" value="100" style="width:66px"
+                   oninput="document.getElementById('tuneSpeed').value=Math.max(10,Math.min(300,this.value||100))"
+                   onkeydown="if(event.key==='Enter') applySpeedInput('tuneSpeedIn')" />
+            <button class="primary" onclick="applySpeedInput('tuneSpeedIn')">Set</button>
+          </div>
+          <div class="ctrl-row">
+            <span>Flow %</span>
+            <input id="tuneFlow" type="range" min="50" max="150" step="2" value="100" oninput="document.getElementById('tuneFlowIn').value=this.value" />
+            <input id="tuneFlowIn" type="number" min="50" max="150" value="100" style="width:66px"
+                   oninput="document.getElementById('tuneFlow').value=Math.max(50,Math.min(150,this.value||100))"
+                   onkeydown="if(event.key==='Enter') sendTune({flow_pct:parseInt(this.value,10)})" />
+            <button class="primary" onclick="sendTune({flow_pct:parseInt(document.getElementById('tuneFlowIn').value,10)})">Set</button>
+          </div>
+          <div class="ctrl-row">
+            <span>Fan %</span>
+            <input id="tuneFan" type="range" min="0" max="100" step="5" value="0" oninput="document.getElementById('tuneFanIn').value=this.value" />
+            <input id="tuneFanIn" type="number" min="0" max="100" value="0" style="width:66px"
+                   oninput="document.getElementById('tuneFan').value=Math.max(0,Math.min(100,this.value||0))"
+                   onkeydown="if(event.key==='Enter') sendTune({fan_pct:parseInt(this.value,10)})" />
+            <button class="primary" onclick="sendTune({fan_pct:parseInt(document.getElementById('tuneFanIn').value,10)})">Set</button>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="between" style="margin-bottom:10px;">
+            <div class="row">
+              <span class="muted">Nozzle</span>
+              <input id="targetHotendIn" type="number" min="0" max="260" value="205" style="width:64px" />
+              <button class="sm" onclick="sendTune({hotend_target:parseFloat(document.getElementById('targetHotendIn').value)})">Set</button>
+              <span class="muted">Bed</span>
+              <input id="targetBedIn" type="number" min="0" max="110" value="60" style="width:60px" />
+              <button class="sm" onclick="sendTune({bed_target:parseFloat(document.getElementById('targetBedIn').value)})">Set</button>
+            </div>
+            <div class="row">
+              <button class="sm" onclick="sendTune({hotend_target:205,bed_target:60})">PLA</button>
+              <button class="sm" onclick="sendTune({hotend_target:235,bed_target:75})">PETG</button>
+              <button class="sm" onclick="sendTune({hotend_target:0,bed_target:0,fan_pct:0})">Cool</button>
+            </div>
+          </div>
+
+          <div class="between">
+            <div class="row">
+              <span style="font-weight:600">BabyStep Z</span>
+              <button class="sm" onclick="sendTune({babystep_z:-0.05})">-0.05</button>
+              <button class="sm" onclick="sendTune({babystep_z:-0.02})">-0.02</button>
+              <button class="sm" onclick="sendTune({babystep_z:0.02})">+0.02</button>
+              <button class="sm" onclick="sendTune({babystep_z:0.05})">+0.05</button>
+              <button class="sm primary" onclick="sendGcode('M500')">Save</button>
+            </div>
+            <div class="row">
+              <span class="muted">LA K</span>
+              <input id="tuneLaK" type="number" step="0.01" min="0" max="0.3" value="0.00" style="width:72px" />
+              <button class="sm" onclick="sendTune({linear_advance_k:parseFloat(document.getElementById('tuneLaK').value)})">Set</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:14px;">
+          <div class="card-hd">
+            <span class="card-title">Motion &amp; Ejection</span>
+            <div class="row">
+              <button class="sm" onclick="sendGcode('G28')">Home All</button>
+              <button class="sm" onclick="drySweep()">Test Sweep</button>
+            </div>
+          </div>
+          <div class="jog-sections">
+            <div class="jog-box">
+              <div class="jog-hd">
+                <span>XY</span>
+                <select id="jogStep" style="height:24px;padding:0 6px;font-size:11px;">
+                  <option value="0.1">0.1mm</option>
+                  <option value="1">1mm</option>
+                  <option value="10" selected>10mm</option>
+                  <option value="50">50mm</option>
+                </select>
+              </div>
+              <div class="xy-pad">
+                <div></div><button onclick="jog('Y',1)">Y+</button><div></div>
+                <button onclick="jog('X',-1)">X-</button>
+                <button onclick="sendGcode('G28 X Y')" title="Home XY">XY</button>
+                <button onclick="jog('X',1)">X+</button>
+                <div></div><button onclick="jog('Y',-1)">Y-</button><div></div>
+              </div>
+            </div>
+            <div class="jog-box">
+              <div class="jog-hd"><span>Z Axis</span></div>
+              <div class="col-pad">
+                <button onclick="jog('Z',1)">Z +</button>
+                <button onclick="sendGcode('G28 Z')">Home Z</button>
+                <button onclick="jog('Z',-1)">Z −</button>
+              </div>
+            </div>
+            <div class="jog-box">
+              <div class="jog-hd"><span>Extruder</span></div>
+              <div class="col-pad">
+                <button onclick="jog('E',5)">Extrude +5</button>
+                <button onclick="jog('E',-5)">Retract −5</button>
+                <button onclick="sendGcode('M84')">Motors Off</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+          <div class="row">
+            <span class="muted">Eject Temp</span>
+            <input id="ejectTempIn" type="number" step="1" value="28" style="width:62px" />
+            <span class="muted">°C</span>
+            <span class="muted" style="margin-left:6px">Sweep Z</span>
+            <input id="sweepZIn" type="number" step="0.5" value="2.0" style="width:62px" />
+            <span class="muted">mm</span>
+            <button class="primary" onclick="saveSweepSettings()">Apply</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: CALIBRATE (BED MESH + PAPER TEST + MACROS) -->
+      <div id="tabCal" class="tab-pane">
+        <div class="card">
+          <div class="card-hd">
+            <span class="card-title">Bed Mesh (M420 V)</span>
+            <div class="row">
+              <button class="sm" onclick="refreshMesh()">Refresh</button>
+              <button class="sm primary" onclick="runAutolevel()">Run G29</button>
+            </div>
+          </div>
+          <div id="meshStats" class="muted">Loading mesh...</div>
+          <div id="meshGrid" class="mesh-grid"></div>
+        </div>
+
+        <div class="card" style="margin-top:14px;">
+          <div class="card-hd">
+            <span class="card-title">Paper-Test Z-Offset</span>
+            <span class="muted">Current: <strong id="wizardZVal" style="color:var(--text)">0.00 mm</strong></span>
+          </div>
+          <p class="muted" style="margin-bottom:10px;">
+            Heats 60/120°C, homes with mesh (M420 S1), parks at center Z=0. Step until A4 paper has light drag, then Save.
+          </p>
+          <div class="row" style="margin-bottom:8px;">
+            <button class="primary" onclick="api('/api/calibrate/paper/start',{method:'POST'})">1. Heat &amp; Park Z=0</button>
+            <button onclick="api('/api/calibrate/paper/finish',{method:'POST'})">3. Save M500 &amp; Lift</button>
+          </div>
+          <div class="row">
+            <button class="sm" onclick="paperStep(-0.25)">-0.25</button>
+            <button class="sm" onclick="paperStep(-0.10)">-0.10</button>
+            <button class="sm" onclick="paperStep(-0.05)">-0.05</button>
+            <button class="sm" onclick="paperStep(0.05)">+0.05</button>
+            <button class="sm" onclick="paperStep(0.10)">+0.10</button>
+            <button class="sm" onclick="paperStep(0.25)">+0.25</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:14px;">
+          <div class="card-hd"><span class="card-title">Maintenance</span></div>
+          <div class="row">
+            <button onclick="api('/api/printer/filament/load',{method:'POST'})">Load PLA</button>
+            <button onclick="api('/api/printer/filament/unload',{method:'POST'})">Unload PLA</button>
+            <button onclick="sendGcode('M303 E0 S205 C8 U1')">PID Hotend</button>
+            <button onclick="sendGcode('M303 E-1 S60 C8 U1')">PID Bed</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: CONSOLE -->
+      <div id="tabConsole" class="tab-pane">
+        <div class="card">
+          <div class="card-hd">
+            <span class="card-title">Serial Console</span>
+            <div class="row">
+              <span id="firmwareInfo" class="muted"></span>
+              <select id="logFilter" style="height:26px;padding:0 6px;font-size:11px;" onchange="renderConsole(true)">
+                <option value="ALL">All</option>
+                <option value="WARN">Warn/Err</option>
+              </select>
+            </div>
+          </div>
+          <div id="consoleBox" class="console"></div>
+          <div class="row" style="margin-top:10px;">
+            <input id="gcodeInput" type="text" placeholder="Send G-code (↑/↓ history)..." style="flex:1;" onkeydown="onConsoleKey(event)" />
+            <button class="primary" onclick="sendManualInput()">Send</button>
+          </div>
+          <div class="divider"></div>
+          <div class="row">
+            <button class="sm" onclick="sendGcode('M105')">M105</button>
+            <button class="sm" onclick="sendGcode('M114')">M114</button>
+            <button class="sm" onclick="sendGcode('M851')">M851</button>
+            <button class="sm" onclick="sendGcode('M503')">M503</button>
+            <button class="sm" onclick="sendGcode('M420 V')">M420 V</button>
+            <button class="sm" onclick="sendGcode('M84')">M84</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Pure Black Mobile Bottom Nav (Clean SVG Icons) -->
+  <nav class="m-nav" aria-label="Navigation">
+    <button id="mLive" class="active" onclick="openMobile('live',this)">
+      <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+      <span>Live</span>
+    </button>
+    <button id="mQueue" onclick="openMobile('tabQueue',this)">
+      <svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+      <span>Queue</span>
+    </button>
+    <button id="mControl" onclick="openMobile('tabControl',this)">
+      <svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+      <span>Control</span>
+    </button>
+    <button id="mCal" onclick="openMobile('tabCal',this)">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
+      <span>Calibrate</span>
+    </button>
+    <button id="mConsole" onclick="openMobile('tabConsole',this)">
+      <svg viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+      <span>Console</span>
+    </button>
+  </nav>
+
+  <script>
+    const userIn = document.getElementById('userName');
+    userIn.value = localStorage.getItem('kobra_user') || 'Operator';
+    userIn.addEventListener('change', () => { localStorage.setItem('kobra_user', userIn.value); if (ws) ws.close(); });
+
+    let lastState = null, prevStateName = null, previewData = null, loadedPreviewFile = null;
+    let lastQueueSig = '', lastHistSig = '', lastMeshSig = '', lastLogSig = '';
+    let cmdHistory = [], cmdHistIdx = -1, ws = null;
+
+    function openTab(id, btn) {
+      document.querySelectorAll('.tab-pane').forEach(p => { p.classList.remove('active'); p.classList.remove('m-active'); });
+      document.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
+      const pane = document.getElementById(id);
+      if (pane) { pane.classList.add('active'); pane.classList.add('m-active'); }
+      if (btn) btn.classList.add('active');
+    }
+
+    function openMobile(target, btn) {
+      document.querySelectorAll('.m-nav button').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      const liveSec = document.getElementById('secLive');
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('m-active'));
+      if (target === 'live') {
+        liveSec.classList.add('m-active');
+        setTimeout(() => { resizeCanvas(); if (lastState) drawTempChart(lastState.temp_history); }, 20);
+      } else {
+        liveSec.classList.remove('m-active');
+        const pane = document.getElementById(target);
+        if (pane) pane.classList.add('m-active');
+      }
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    // 3D Orbit Camera (Unified Mouse + Touch)
+    let cam = { yaw: -0.68, pitch: 0.62, zoom: 1.22, tx: 110, ty: 110, tz: 5, panX: 0, panY: 0 };
+    const c3d = document.getElementById('view3d');
+    const ctx3d = c3d.getContext('2d');
+    let rafPending = false;
+    function requestDraw3D() {
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(() => { rafPending = false; draw3D(); });
+    }
+    function setActiveCamBtn(id) {
+      document.querySelectorAll('.cam-btn').forEach(b => b.classList.remove('active'));
+      const el = document.getElementById(id);
+      if (el) el.classList.add('active');
+    }
+    function resizeCanvas() {
+      const rect = c3d.parentElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      c3d.width = Math.max(1, Math.floor(rect.width * devicePixelRatio));
+      c3d.height = Math.max(1, Math.floor(rect.height * devicePixelRatio));
+      draw3D();
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    const activePointers = new Map();
+    let lastPinchDist = null, lastPinchMid = null;
+    c3d.addEventListener('contextmenu', e => e.preventDefault());
+    c3d.addEventListener('pointerdown', e => {
+      c3d.setPointerCapture(e.pointerId);
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, btn: e.button, shift: e.shiftKey });
+      if (activePointers.size === 2) {
+        const pts = [...activePointers.values()];
+        lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        lastPinchMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      }
+    });
+    c3d.addEventListener('pointermove', e => {
+      const prev = activePointers.get(e.pointerId);
+      if (!prev) return;
+      const cur = { x: e.clientX, y: e.clientY, btn: prev.btn, shift: e.shiftKey || prev.shift };
+      activePointers.set(e.pointerId, cur);
+      if (activePointers.size === 1) {
+        const dx = cur.x - prev.x, dy = cur.y - prev.y;
+        setActiveCamBtn('');
+        if (cur.btn === 2 || cur.shift) { cam.panX += dx; cam.panY += dy; }
+        else { cam.yaw -= dx * 0.009; cam.pitch = Math.max(0.03, Math.min(Math.PI / 2 - 0.001, cam.pitch + dy * 0.009)); }
+        requestDraw3D();
+      } else if (activePointers.size === 2) {
+        const pts = [...activePointers.values()];
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        if (lastPinchDist && lastPinchDist > 5) cam.zoom = Math.max(0.45, Math.min(12.0, cam.zoom * (dist / lastPinchDist)));
+        if (lastPinchMid) { cam.panX += mid.x - lastPinchMid.x; cam.panY += mid.y - lastPinchMid.y; }
+        lastPinchDist = dist; lastPinchMid = mid; setActiveCamBtn(''); requestDraw3D();
+      }
+    });
+    function releasePointer(e) {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size < 2) { lastPinchDist = null; lastPinchMid = null; }
+    }
+    c3d.addEventListener('pointerup', releasePointer);
+    c3d.addEventListener('pointercancel', releasePointer);
+    c3d.addEventListener('wheel', e => { e.preventDefault(); zoomBy(e.deltaY > 0 ? 0.9 : 1.11); }, { passive: false });
+    function zoomBy(f) { cam.zoom = Math.max(0.45, Math.min(12.0, cam.zoom * f)); requestDraw3D(); }
+
+    function resetCamera(mode) {
+      cam.panX = 0; cam.panY = 0; cam.tx = 110; cam.ty = 110; cam.tz = 5;
+      if (mode === 'top') { cam.yaw = 0; cam.pitch = Math.PI / 2 - 0.001; cam.zoom = 1.32; setActiveCamBtn('camTop'); }
+      else if (mode === 'front') { cam.yaw = 0; cam.pitch = 0.05; cam.zoom = 1.38; setActiveCamBtn('camFront'); }
+      else { cam.yaw = -0.68; cam.pitch = 0.62; cam.zoom = 1.22; setActiveCamBtn('camIso'); }
+      draw3D();
+    }
+    function fitModel() {
+      if (!previewData || !previewData.layers.length) return resetCamera('iso');
+      const b = previewData.bounds;
+      const w = Math.max(10, b.max_x - b.min_x), d = Math.max(10, b.max_y - b.min_y), h = Math.max(5, b.max_z - b.min_z);
+      cam.tx = (b.min_x + b.max_x) / 2; cam.ty = (b.min_y + b.max_y) / 2; cam.tz = (b.min_z + b.max_z) / 2;
+      cam.panX = 0; cam.panY = 0; cam.yaw = -0.68; cam.pitch = 0.58;
+      cam.zoom = Math.max(1.2, Math.min(8.0, 210 / Math.max(w, d, h * 1.4)));
+      setActiveCamBtn('camFit');
+      draw3D();
+    }
+    function project(x, y, z) {
+      const dx = x - cam.tx, dy = y - cam.ty, dz = z - cam.tz;
+      const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+      const rx = dx * cy - dy * sy, ry = dx * sy + dy * cy;
+      const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+      const screenY = dz * cp + ry * sp, depth = -dz * sp + ry * cp;
+      const camDist = 520, persp = camDist / Math.max(60, camDist - depth);
+      const scale = (Math.min(c3d.width, c3d.height) / 310) * cam.zoom * persp;
+      return [c3d.width * 0.5 + cam.panX * devicePixelRatio + rx * scale, c3d.height * 0.52 + cam.panY * devicePixelRatio - screenY * scale];
+    }
+
+    function draw3D() {
+      if (!c3d.width || !c3d.height) return;
+      ctx3d.clearRect(0, 0, c3d.width, c3d.height);
+
+      const corners = [[0,0],[220,0],[220,220],[0,220]].map(([px, py]) => project(px, py, 0));
+      ctx3d.fillStyle = '#070707';
+      ctx3d.beginPath(); corners.forEach(([sx, sy], i) => i === 0 ? ctx3d.moveTo(sx, sy) : ctx3d.lineTo(sx, sy));
+      ctx3d.closePath(); ctx3d.fill();
+
+      ctx3d.lineWidth = 1; ctx3d.strokeStyle = '#181818';
+      ctx3d.beginPath();
+      for (let i = 20; i < 220; i += 20) {
+        let [x1, y1] = project(i, 0, 0), [x2, y2] = project(i, 220, 0);
+        ctx3d.moveTo(x1, y1); ctx3d.lineTo(x2, y2);
+        [x1, y1] = project(0, i, 0); [x2, y2] = project(220, i, 0);
+        ctx3d.moveTo(x1, y1); ctx3d.lineTo(x2, y2);
+      }
+      ctx3d.stroke();
+
+      ctx3d.strokeStyle = '#333333'; ctx3d.lineWidth = 1.4;
+      ctx3d.beginPath(); corners.forEach(([sx, sy], i) => i === 0 ? ctx3d.moveTo(sx, sy) : ctx3d.lineTo(sx, sy));
+      ctx3d.closePath(); ctx3d.stroke();
+
+      const [ox, oy] = project(0, 0, 0);
+      [[30,0,0,'#ef4444','X'],[0,30,0,'#22c55e','Y'],[0,0,30,'#38bdf8','Z']].forEach(([tx,ty,tz,col,lbl]) => {
+        const [ex, ey] = project(tx, ty, tz);
+        ctx3d.strokeStyle = col; ctx3d.lineWidth = 2;
+        ctx3d.beginPath(); ctx3d.moveTo(ox, oy); ctx3d.lineTo(ex, ey); ctx3d.stroke();
+        ctx3d.fillStyle = col; ctx3d.font = `600 ${10 * devicePixelRatio}px sans-serif`;
+        ctx3d.fillText(lbl, ex + 4 * devicePixelRatio, ey);
+      });
+
+      if (previewData && previewData.layers.length) {
+        const sliderVal = parseInt(document.getElementById('layerSlider').value || '0', 10);
+        const layers = previewData.layers;
+
+        if (sliderVal + 1 < layers.length) {
+          ctx3d.strokeStyle = 'rgba(255, 255, 255, 0.1)'; ctx3d.lineWidth = 1;
+          ctx3d.beginPath();
+          for (let l = sliderVal + 1; l < layers.length; l++) {
+            const segs = layers[l].segments, z = layers[l].z;
+            for (let i = 0; i < segs.length; i += 4) {
+              const [x1, y1] = project(segs[i], segs[i+1], z), [x2, y2] = project(segs[i+2], segs[i+3], z);
+              ctx3d.moveTo(x1, y1); ctx3d.lineTo(x2, y2);
+            }
+          }
+          ctx3d.stroke();
+        }
+
+        const maxL = Math.max(1, layers.length - 1);
+        for (let l = 0; l < sliderVal && l < layers.length; l++) {
+          const t = l / maxL;
+          ctx3d.strokeStyle = `rgba(${Math.round(230+25*t)},${Math.round(105+100*t)},${Math.round(35+40*t)},0.92)`;
+          ctx3d.lineWidth = 1.4;
+          ctx3d.beginPath();
+          const segs = layers[l].segments, z = layers[l].z;
+          for (let i = 0; i < segs.length; i += 4) {
+            const [x1, y1] = project(segs[i], segs[i+1], z), [x2, y2] = project(segs[i+2], segs[i+3], z);
+            ctx3d.moveTo(x1, y1); ctx3d.lineTo(x2, y2);
+          }
+          ctx3d.stroke();
+        }
+
+        if (sliderVal < layers.length) {
+          const segs = layers[sliderVal].segments, z = layers[sliderVal].z;
+          ctx3d.strokeStyle = '#ffffff'; ctx3d.lineWidth = 2.1;
+          ctx3d.beginPath();
+          for (let i = 0; i < segs.length; i += 4) {
+            const [x1, y1] = project(segs[i], segs[i+1], z), [x2, y2] = project(segs[i+2], segs[i+3], z);
+            ctx3d.moveTo(x1, y1); ctx3d.lineTo(x2, y2);
+          }
+          ctx3d.stroke();
+        }
+      }
+
+      if (lastState && lastState.pos && lastState.state !== 'disconnected') {
+        const { x, y, z } = lastState.pos;
+        const [nx, ny] = project(x, y, z), [tx, ty] = project(x, y, z + 14), [bx, by] = project(x, y, 0);
+        ctx3d.save(); ctx3d.setLineDash([4, 4]); ctx3d.strokeStyle = 'rgba(255,255,255,0.35)'; ctx3d.lineWidth = 1;
+        ctx3d.beginPath(); ctx3d.moveTo(nx, ny); ctx3d.lineTo(bx, by); ctx3d.stroke(); ctx3d.restore();
+        ctx3d.fillStyle = '#ff6b2b'; ctx3d.strokeStyle = '#ffffff'; ctx3d.lineWidth = 1.4;
+        ctx3d.beginPath(); ctx3d.moveTo(nx, ny); ctx3d.lineTo(tx - 6 * devicePixelRatio, ty); ctx3d.lineTo(tx + 6 * devicePixelRatio, ty);
+        ctx3d.closePath(); ctx3d.fill(); ctx3d.stroke();
+      }
+    }
+
+    async function loadPreview(filename) {
+      if (!filename || loadedPreviewFile === filename) return;
+      if (lastState && lastState.active_job && filename !== lastState.active_job.filename) {
+        document.getElementById('followLive').checked = false;
+      }
+      loadedPreviewFile = filename;
+      document.getElementById('previewTitle').textContent = filename;
+      const res = await fetch(`/api/gcode/${encodeURIComponent(filename)}/preview`);
+      if (!res.ok) return;
+      previewData = await res.json();
+      const b = previewData.bounds;
+      document.getElementById('previewBounds').textContent =
+        `${(b.max_x-b.min_x).toFixed(1)}×${(b.max_y-b.min_y).toFixed(1)}×${b.max_z.toFixed(1)}mm • ${(previewData.estimated_filament_mm/1000).toFixed(2)}m`;
+      const slider = document.getElementById('layerSlider');
+      slider.max = Math.max(0, previewData.total_layers - 1);
+      if (lastState && lastState.active_job && lastState.active_job.filename === filename && document.getElementById('followLive').checked) {
+        slider.value = Math.min(lastState.current_layer || 0, parseInt(slider.max, 10));
+      } else {
+        slider.value = slider.max;
+      }
+      onScrubLayer(false);
+      fitModel();
+    }
+
+    function onToggleFollow() {
+      if (!document.getElementById('followLive').checked) return;
+      const slider = document.getElementById('layerSlider');
+      if (lastState && lastState.active_job) {
+        if (loadedPreviewFile !== lastState.active_job.filename) loadPreview(lastState.active_job.filename);
+        else if (previewData) { slider.value = Math.min(lastState.current_layer || 0, parseInt(slider.max, 10)); onScrubLayer(false); }
+      } else if (previewData) {
+        slider.value = slider.max; onScrubLayer(false);
+      }
+    }
+
+    function onScrubLayer(userInitiated) {
+      if (userInitiated) document.getElementById('followLive').checked = false;
+      if (!previewData || !previewData.layers.length) return;
+      const idx = parseInt(document.getElementById('layerSlider').value || '0', 10);
+      const layer = previewData.layers[idx];
+      const isLive = Boolean(lastState && lastState.active_job && document.getElementById('followLive').checked && loadedPreviewFile === lastState.active_job.filename);
+      document.getElementById('previewLayerInfo').textContent = `${isLive ? 'LIVE ' : ''}L ${idx + 1} / ${previewData.total_layers}`;
+      document.getElementById('layerZLabel').textContent = `Z ${layer ? layer.z.toFixed(2) : '0.00'}`;
+      draw3D();
+    }
+
+    function drawTempChart(hist) {
+      const c = document.getElementById('tempChart');
+      if (!c.clientWidth || !c.clientHeight) return;
+      const ctx = c.getContext('2d'), dpr = devicePixelRatio || 1;
+      c.width = Math.max(1, Math.floor(c.clientWidth * dpr));
+      c.height = Math.max(1, Math.floor(c.clientHeight * dpr));
+      ctx.clearRect(0, 0, c.width, c.height);
+
+      const padL = 34 * dpr, padR = 12 * dpr, padT = 18 * dpr, padB = 20 * dpr;
+      const pw = c.width - padL - padR, ph = c.height - padT - padB, maxT = 250;
+      ctx.font = `${10 * dpr}px ui-monospace, Consolas, monospace`;
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      for (let t = 0; t <= 250; t += 50) {
+        const y = padT + ph - (t / maxT) * ph;
+        ctx.strokeStyle = '#181818'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(c.width - padR, y); ctx.stroke();
+        ctx.fillStyle = '#525252'; ctx.fillText(`${t}°`, padL - 6 * dpr, y);
+      }
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ff6b2b'; ctx.fillText('● Hotend', padL + 6 * dpr, 9 * dpr);
+      ctx.fillStyle = '#38bdf8'; ctx.fillText('● Bed', padL + 72 * dpr, 9 * dpr);
+      if (!hist || hist.length < 2) return;
+
+      const drawTrace = (key, color, w, dash = []) => {
+        ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = w * dpr; ctx.setLineDash(dash.map(v => v * dpr));
+        ctx.beginPath();
+        hist.forEach((pt, i) => {
+          const x = padL + (i / (hist.length - 1)) * pw;
+          const y = padT + ph - (Math.min(maxT, Math.max(0, pt[key])) / maxT) * ph;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke(); ctx.restore();
+      };
+      drawTrace('ht', 'rgba(255,107,43,0.3)', 1, [4, 4]);
+      drawTrace('bt', 'rgba(56,189,248,0.3)', 1, [4, 4]);
+      drawTrace('h', '#ff6b2b', 2);
+      drawTrace('b', '#38bdf8', 1.7, [5, 3]);
+      ctx.fillStyle = '#525252'; ctx.textBaseline = 'top';
+      ctx.textAlign = 'left'; ctx.fillText(hist[0].ts, padL, padT + ph + 5 * dpr);
+      ctx.textAlign = 'right'; ctx.fillText(hist[hist.length - 1].ts, c.width - padR, padT + ph + 5 * dpr);
+    }
+
+    function renderMesh(mesh) {
+      const sig = JSON.stringify(mesh);
+      if (sig === lastMeshSig) return;
+      lastMeshSig = sig;
+      const gridEl = document.getElementById('meshGrid'), statsEl = document.getElementById('meshStats');
+      if (!mesh || !mesh.grid) { statsEl.textContent = 'No mesh loaded.'; gridEl.innerHTML = ''; return; }
+      statsEl.innerHTML = `${mesh.rows}×${mesh.cols} • Min <strong>${mesh.min.toFixed(2)}</strong> • Max <strong>${mesh.max.toFixed(2)}</strong> • Range <strong>${mesh.range.toFixed(2)}mm</strong>`;
+      gridEl.style.gridTemplateColumns = `repeat(${mesh.cols}, 1fr)`;
+      const span = Math.max(0.05, mesh.max - mesh.min);
+      gridEl.innerHTML = [...mesh.grid].reverse().flat().map(v => {
+        const hue = Math.round(215 - ((v - mesh.min) / span) * 215);
+        return `<div class="mesh-cell" style="background:hsla(${hue},68%,32%,0.48);color:#f5f5f5;">${v >= 0 ? '+' : ''}${v.toFixed(2)}</div>`;
+      }).join('');
+    }
+
+    function renderConsole(force = false) {
+      if (!lastState) return;
+      const filt = document.getElementById('logFilter').value;
+      const rows = filt === 'WARN' ? lastState.logs.filter(l => l.level !== 'INFO') : lastState.logs;
+      const sig = filt + ':' + rows.length + ':' + (rows.length ? rows[rows.length - 1].ts + rows[rows.length - 1].msg : '');
+      if (!force && sig === lastLogSig) return;
+      lastLogSig = sig;
+      const box = document.getElementById('consoleBox');
+      const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+      box.innerHTML = rows.map(l => `<div class="log-${l.level}">[${l.ts}] ${l.msg}</div>`).join('');
+      if (atBottom) box.scrollTop = box.scrollHeight;
+    }
+
+    function fmtTime(sec) { return sec == null ? '--' : `${Math.floor(sec/60)}m ${Math.floor(sec%60)}s`; }
+
+    function applyState(st) {
+      prevStateName = st.state;
+      lastState = st;
+
+      const badge = document.getElementById('stateBadge');
+      badge.textContent = st.state.replace('_', ' ').toUpperCase();
+      badge.className = `badge ${st.state}`;
+      document.getElementById('statusDot').className = `dot ${st.state}`;
+      document.getElementById('hdrHotend').textContent = `${st.temps.hotend.toFixed(0)}°`;
+      document.getElementById('hdrBed').textContent = `${st.temps.bed.toFixed(0)}°`;
+      document.getElementById('usersPill').textContent = `${st.connected_count} online`;
+      document.getElementById('firmwareInfo').textContent = st.firmware || '';
+      document.getElementById('queueTabCount').textContent = st.queue.length;
+
+      document.getElementById('clearBanner').classList.toggle('show', st.state === 'awaiting_clear');
+      if (st.clear_prompt) document.getElementById('clearPromptText').textContent = st.clear_prompt;
+
+      document.getElementById('xyzHud').textContent = `X:${st.pos.x.toFixed(1)} Y:${st.pos.y.toFixed(1)} Z:${st.pos.z.toFixed(2)}`;
+      document.getElementById('hotendVal').textContent = `${st.temps.hotend.toFixed(1)}°C`;
+      document.getElementById('hotendTarget').textContent = `Target ${st.temps.hotend_target.toFixed(0)}°C`;
+      document.getElementById('bedVal').textContent = `${st.temps.bed.toFixed(1)}°C`;
+      document.getElementById('bedTarget').textContent = `Target ${st.temps.bed_target.toFixed(0)}°C`;
+      document.getElementById('progressVal').textContent = `${st.progress_pct.toFixed(1)}%`;
+      document.getElementById('cmdCount').textContent = `${st.sent_cmds.toLocaleString()} / ${st.total_cmds.toLocaleString()}`;
+      document.getElementById('progressFill').style.width = `${st.progress_pct}%`;
+      document.getElementById('zOffsetVal').textContent = `${st.z_offset.toFixed(2)} mm`;
+      document.getElementById('wizardZVal').textContent = `${st.z_offset.toFixed(2)} mm`;
+      document.getElementById('fanFlowVal').textContent = `Fan ${st.tune.fan_pct}% • Flow ${st.tune.flow_pct}%`;
+
+      document.querySelectorAll('.spd-btn').forEach(b => b.classList.toggle('active', parseInt(b.dataset.spd, 10) === st.tune.speed_pct));
+      if (document.activeElement !== document.getElementById('quickSpeedIn')) document.getElementById('quickSpeedIn').value = st.tune.speed_pct;
+
+      document.getElementById('optAutoPush').checked = st.options.auto_push;
+      document.getElementById('optRecalG29').checked = st.options.recalibrate_g29;
+      document.getElementById('optPauseAfter').checked = st.options.pause_after_job;
+      document.getElementById('autoPushHint').textContent = st.options.auto_push ? 'Cool & eject' : 'OFF: Wait for clear';
+
+      const stateLabel = st.state.replace('_', ' ');
+      document.getElementById('etaInfo').textContent = st.active_job
+        ? `${st.active_job.filename} (${st.active_copy}/${st.active_job.repeat_count}) • ${fmtTime(st.elapsed_s)}`
+        : (st.last_error ? `${stateLabel}: ${st.last_error}` : stateLabel.charAt(0).toUpperCase() + stateLabel.slice(1));
+      document.getElementById('btnPause').textContent = st.state === 'paused' ? 'Resume' : 'Pause';
+
+      const follow = document.getElementById('followLive').checked;
+      if (st.active_job) {
+        if (follow || !loadedPreviewFile) loadPreview(st.active_job.filename);
+        if (follow && previewData && loadedPreviewFile === st.active_job.filename) {
+          const slider = document.getElementById('layerSlider');
+          slider.value = Math.min(st.current_layer || 0, parseInt(slider.max, 10));
+          onScrubLayer(false);
+        }
+      } else if (!loadedPreviewFile && st.queue.length > 0) {
+        loadPreview(st.queue[0].filename);
+      }
+
+      draw3D();
+      drawTempChart(st.temp_history);
+      renderMesh(st.bed_mesh);
+      renderConsole();
+
+      const qSig = JSON.stringify(st.queue);
+      if (qSig !== lastQueueSig) {
+        lastQueueSig = qSig;
+        document.getElementById('queueBody').innerHTML = st.queue.map(j => `
+          <div class="q-card">
+            <div class="between">
+              <button type="button" class="link" onclick="loadPreview('${j.filename}');if(window.innerWidth<=960)openMobile('live',document.getElementById('mLive'))">${j.filename}</button>
+              <span class="badge ${j.status}">${j.status.replace('_',' ')}</span>
+            </div>
+            <div class="between">
+              <div class="row">
+                <span class="muted">by ${j.submitted_by}</span>
+                <button type="button" class="icon" onclick="editQty('${j.id}',-1)">−</button>
+                <strong>${j.completed_copies}/${j.repeat_count}</strong>
+                <button type="button" class="icon" onclick="editQty('${j.id}',1)">+</button>
+              </div>
+              <div class="row">
+                <button type="button" class="icon" title="Top" onclick="moveTop('${j.id}')">⤒</button>
+                <button type="button" class="icon" title="Up" onclick="moveJob('${j.id}',-1)">↑</button>
+                <button type="button" class="icon" title="Down" onclick="moveJob('${j.id}',1)">↓</button>
+                <button type="button" class="icon danger" title="Remove" onclick="removeJob('${j.id}')">✕</button>
+              </div>
+            </div>
+          </div>
+        `).join('') || '<div class="muted" style="text-align:center;padding:20px;">Queue is empty</div>';
+      }
+
+      const hSig = JSON.stringify(st.history);
+      if (hSig !== lastHistSig) {
+        lastHistSig = hSig;
+        document.getElementById('historyCount').textContent = `${st.history.length} jobs`;
+        document.getElementById('historyBody').innerHTML = st.history.map(h => `
+          <div class="q-card">
+            <div class="between">
+              <button type="button" class="link" onclick="loadPreview('${h.filename}')">${h.filename}</button>
+              <span class="badge ${h.status}">${h.status}</span>
+            </div>
+            <div class="between">
+              <span class="muted">by ${h.submitted_by}</span>
+              <button type="button" class="sm primary" onclick="requeueHistory('${h.id}')">Re-Queue</button>
+            </div>
+          </div>
+        `).join('') || '<div class="muted" style="text-align:center;padding:14px;">No completed jobs yet</div>';
+      }
+    }
+
+    async function refreshFiles() {
+      const res = await fetch('/api/files');
+      const data = await res.json();
+      const all = [...new Set([...data.queue_dir, ...data.sliced_gripper])];
+      document.getElementById('existingFiles').innerHTML = all.map(f => `<option value="${f}">${f}</option>`).join('');
+    }
+    async function api(url, opts = {}) {
+      const res = await fetch(url, opts);
+      if (!res.ok) { const err = await res.json().catch(() => ({ detail: res.statusText })); alert(err.detail || 'Request failed'); }
+      return res;
+    }
+    function onFilePicked() { const f = document.getElementById('fileInput').files[0]; document.getElementById('pickedFileName').textContent = f ? f.name : 'or drop file'; }
+    const connectPrinter = () => api('/api/printer/connect', { method: 'POST' });
+    const disconnectPrinter = () => api('/api/printer/disconnect', { method: 'POST' });
+    const startQueue = () => api('/api/queue/start', { method: 'POST' });
+    const confirmBedClear = () => api('/api/queue/bed-clear', { method: 'POST' });
+    const skipCooldown = () => api('/api/printer/skip-cooldown', { method: 'POST' });
+    const estop = () => api('/api/printer/estop', { method: 'POST' });
+    const drySweep = () => api('/api/printer/dry-sweep', { method: 'POST' });
+    const refreshMesh = () => api('/api/printer/mesh', { method: 'POST' });
+    const runAutolevel = () => api('/api/printer/autolevel', { method: 'POST' });
+    const togglePause = () => api(lastState?.state === 'paused' ? '/api/printer/resume' : '/api/printer/pause', { method: 'POST' });
+
+    function sendTune(payload) { return api('/api/printer/tune', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) }); }
+    function setSpeed(pct) {
+      const clamped = Math.max(10, Math.min(300, parseInt(pct, 10) || 100));
+      document.getElementById('tuneSpeed').value = clamped;
+      document.getElementById('tuneSpeedIn').value = clamped;
+      document.getElementById('quickSpeedIn').value = clamped;
+      return sendTune({ speed_pct: clamped });
+    }
+    function applySpeedInput(id) { const v = parseInt(document.getElementById(id).value, 10); if (!isNaN(v)) return setSpeed(v); }
+    function saveOptions() {
+      return api('/api/settings/options', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          auto_push: document.getElementById('optAutoPush').checked,
+          recalibrate_g29: document.getElementById('optRecalG29').checked,
+          pause_after_job: document.getElementById('optPauseAfter').checked,
+        })
+      });
+    }
+    function saveSweepSettings() {
+      return api('/api/settings/sweep', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ eject_temp: parseFloat(document.getElementById('ejectTempIn').value), sweep_z: parseFloat(document.getElementById('sweepZIn').value) })
+      });
+    }
+    function paperStep(delta) { return api('/api/calibrate/paper/step', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ delta }) }); }
+    function sendGcode(cmd) { return api('/api/printer/gcode', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ command: cmd }) }); }
+    function sendManualInput() {
+      const inp = document.getElementById('gcodeInput'), v = inp.value.trim();
+      if (!v) return; cmdHistory.unshift(v); cmdHistIdx = -1; sendGcode(v); inp.value = '';
+    }
+    function onConsoleKey(e) {
+      if (e.key === 'Enter') return sendManualInput();
+      if (e.key === 'ArrowUp' && cmdHistory.length) { e.preventDefault(); cmdHistIdx = Math.min(cmdHistory.length - 1, cmdHistIdx + 1); e.target.value = cmdHistory[cmdHistIdx]; }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); cmdHistIdx = Math.max(-1, cmdHistIdx - 1); e.target.value = cmdHistIdx >= 0 ? cmdHistory[cmdHistIdx] : ''; }
+    }
+    function jog(axis, dir) {
+      const step = parseFloat(document.getElementById('jogStep').value) * dir;
+      api('/api/printer/jog', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ axis, delta: step, feed: axis === 'Z' ? 600 : 1800 }) });
+    }
+    async function uploadFile(fileObj = null) {
+      const f = fileObj || document.getElementById('fileInput').files[0];
+      if (!f) return alert('Choose a .gcode file first.');
+      const fd = new FormData(); fd.append('file', f); fd.append('repeat_count', document.getElementById('uploadQty').value || '1'); fd.append('submitted_by', userIn.value || 'User');
+      await api('/api/upload', { method: 'POST', body: fd }); refreshFiles();
+    }
+    async function queueExisting() {
+      const fn = document.getElementById('existingFiles').value; if (!fn) return;
+      await api('/api/queue', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ filename: fn, repeat_count: parseInt(document.getElementById('existingQty').value || '1', 10), submitted_by: userIn.value || 'User' }) });
+    }
+    const removeJob = (id) => api(`/api/queue/${id}`, { method: 'DELETE' });
+    const moveJob = (id, dir) => api(`/api/queue/${id}/move/${dir}`, { method: 'POST' });
+    const moveTop = (id) => api(`/api/queue/${id}/top`, { method: 'POST' });
+    const editQty = (id, delta) => api(`/api/queue/${id}/qty`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ delta }) });
+    const requeueHistory = (id) => api(`/api/history/${id}/requeue?submitted_by=${encodeURIComponent(userIn.value || 'User')}`, { method: 'POST' });
+
+    const dz = document.getElementById('dropzone');
+    dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+    dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag'); if (e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]); });
+
+    function connectWS() {
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      ws = new WebSocket(`${proto}://${location.host}/ws?user=${encodeURIComponent(userIn.value || 'Guest')}`);
+      ws.onmessage = e => applyState(JSON.parse(e.data));
+      ws.onclose = () => setTimeout(connectWS, 1500);
+    }
+
+    resizeCanvas();
+    refreshFiles();
+    connectWS();
+  </script>
+</body>
+</html>
