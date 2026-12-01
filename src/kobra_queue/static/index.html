@@ -273,17 +273,6 @@
       animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
     }
 
-    /* Camera scanline effect */
-    .cam-scanlines {
-      background: repeating-linear-gradient(
-        0deg,
-        rgba(0, 0, 0, 0.14),
-        rgba(0, 0, 0, 0.14) 1px,
-        transparent 1px,
-        transparent 3px
-      );
-    }
-
     .nav-item.active {
       background-color: var(--accent) !important;
       color: var(--accent-contrast) !important;
@@ -721,16 +710,15 @@
             </div>
           </div>
 
-          <!-- Bottom Row: Build Plate / Camera Visualizer + Motion & Extruder Controls -->
+          <!-- Bottom Row: 3D Toolpath & Build Plate Visualizer + Motion & Extruder Controls -->
           <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
 
-            <!-- 3D TOOLPATH, BUILD PLATE & CAMERA VISUALIZER (6 cols) -->
+            <!-- 3D TOOLPATH & BUILD PLATE VISUALIZER (6 cols) -->
             <div class="card p-5 xl:col-span-6 flex flex-col gap-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-1 p-1 rounded-lg" style="background-color: var(--bg-surface);">
                   <button id="tabBtn3D" onclick="setVisualizerTab('3d')" class="px-3 py-1.5 rounded-md text-xs font-semibold bg-cyan-500/15 text-cyan-400 transition-colors">3D Toolpath</button>
                   <button id="tabBtnPlate" onclick="setVisualizerTab('plate')" class="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors" style="color: var(--text-secondary);">2D Build Plate</button>
-                  <button id="tabBtnCamera" onclick="setVisualizerTab('camera')" class="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors" style="color: var(--text-secondary);">Live Camera HUD</button>
                 </div>
                 <div class="font-mono text-xs tabular-nums flex items-center gap-3" style="color: var(--text-secondary);">
                   <span>X:<strong id="coordX" class="ml-1" style="color: var(--text-primary);">110.0</strong></span>
@@ -786,39 +774,6 @@
                 <canvas id="plateCanvas" class="w-full h-full block"></canvas>
                 <div class="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded bg-black/60 backdrop-blur text-[11px] font-mono text-slate-300 border border-white/10">
                   <span id="plateVolumeLabel">220 × 220 mm</span> • Toolpath Live
-                </div>
-              </div>
-
-              <!-- Tab 2: Simulated Camera Feed HUD -->
-              <div id="visTabCamera" class="hidden relative w-full h-72 sm:h-80 rounded-lg overflow-hidden border bg-slate-950" style="border-color: var(--border-subtle);">
-                <div id="camFeedBg" class="absolute inset-0 transition-all duration-300" style="background: radial-gradient(circle at 50% 45%, #1e293b 0%, #090b10 75%);"></div>
-                <div class="cam-scanlines absolute inset-0 pointer-events-none"></div>
-                <!-- Simulated Nozzle Silhouette & Reticle -->
-                <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-                  <div class="relative w-40 h-40 border border-cyan-400/30 rounded-full flex items-center justify-center">
-                    <div class="w-24 h-24 border border-cyan-400/50 rounded-full flex items-center justify-center">
-                      <div class="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_12px_#F59E0B]"></div>
-                    </div>
-                    <div class="absolute top-0 bottom-0 w-px bg-cyan-400/20"></div>
-                    <div class="absolute left-0 right-0 h-px bg-cyan-400/20"></div>
-                  </div>
-                </div>
-                <!-- HUD Overlay Top -->
-                <div class="absolute top-3 left-3 right-3 flex items-center justify-between font-mono text-[11px]">
-                  <div class="flex items-center gap-2 px-2.5 py-1 rounded bg-black/65 text-emerald-400 border border-white/10">
-                    <span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
-                    <span>CAM-01 • 1080p • 30 FPS</span>
-                  </div>
-                  <div id="camTimestamp" class="px-2.5 py-1 rounded bg-black/65 text-slate-300 border border-white/10 tabular-nums">
-                    2026-12-01 21:45:00
-                  </div>
-                </div>
-                <!-- HUD Overlay Bottom -->
-                <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between">
-                  <span class="text-[11px] font-mono px-2.5 py-1 rounded bg-black/65 text-slate-300 border border-white/10">NOZZLE FOCUS LOCKED</span>
-                  <button onclick="toggleCamLed()" id="camLedBtn" class="px-3 py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-mono font-semibold hover:bg-amber-500/30 transition-colors">
-                    LED: ON
-                  </button>
                 </div>
               </div>
             </div>
@@ -1899,7 +1854,6 @@
       theme: 'dark',
       visualizerTab: '3d',
       bedMesh: null,
-      camLed: true,
       jogStep: 10,
       fileFilter: 'ALL',
       fileViewMode: 'grid',
@@ -2429,24 +2383,12 @@
       state.visualizerTab = tab;
       document.getElementById('visTab3D').classList.toggle('hidden', tab !== '3d');
       document.getElementById('visTabPlate').classList.toggle('hidden', tab !== 'plate');
-      document.getElementById('visTabCamera').classList.toggle('hidden', tab !== 'camera');
       const activeCls = 'px-3 py-1.5 rounded-md text-xs font-semibold bg-cyan-500/15 text-cyan-400 transition-colors';
       const idleCls = 'px-3 py-1.5 rounded-md text-xs font-semibold transition-colors';
       document.getElementById('tabBtn3D').className = tab === '3d' ? activeCls : idleCls;
       document.getElementById('tabBtnPlate').className = tab === 'plate' ? activeCls : idleCls;
-      document.getElementById('tabBtnCamera').className = tab === 'camera' ? activeCls : idleCls;
       if (tab === '3d') setTimeout(() => { resize3DCanvas(); requestDraw3D(); }, 20);
       if (tab === 'plate') setTimeout(drawBuildPlate, 20);
-    }
-
-    function toggleCamLed() {
-      state.camLed = !state.camLed;
-      const btn = document.getElementById('camLedBtn');
-      const bg = document.getElementById('camFeedBg');
-      btn.textContent = `LED: ${state.camLed ? 'ON' : 'OFF'}`;
-      bg.style.background = state.camLed
-        ? 'radial-gradient(circle at 50% 45%, #1e293b 0%, #090b10 75%)'
-        : 'radial-gradient(circle at 50% 45%, #090b10 0%, #020305 75%)';
     }
 
     function setJogStep(step) {
@@ -3614,7 +3556,6 @@
       document.getElementById('coordX').textContent = p.x.toFixed(1);
       document.getElementById('coordY').textContent = p.y.toFixed(1);
       document.getElementById('coordZ').textContent = p.z.toFixed(2);
-      document.getElementById('camTimestamp').textContent = new Date().toISOString().slice(0, 19).replace('T', ' ');
 
       // Active Job Hero
       document.getElementById('jobStateBadge').textContent = p.status.toUpperCase();
