@@ -982,7 +982,7 @@ class ReorderRequest(BaseModel):
 
 
 def create_app(manager: PrinterManager) -> FastAPI:
-    app = FastAPI(title="Kobra Neo Print Queue")
+    app = FastAPI(title="ForgeQueue")
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> str:
