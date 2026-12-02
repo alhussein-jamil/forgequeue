@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="ForgeQueue">
+  <title>ForgeQueue</title>
+  <defs>
+    <linearGradient id="fq-face" x1="32" y1="40" x2="224" y2="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1a1a1a"/>
+      <stop offset="55%" stop-color="#0a0a0a"/>
+      <stop offset="100%" stop-color="#000000"/>
+    </linearGradient>
+    <linearGradient id="fq-sheen" x1="48" y1="36" x2="180" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="fq-clip">
+      <rect x="16" y="16" width="224" height="224" rx="48"/>
+    </clipPath>
+  </defs>
+
+  <!-- App tile -->
+  <rect x="16" y="16" width="224" height="224" rx="48" fill="url(#fq-face)"/>
+  <rect x="16" y="16" width="224" height="224" rx="48" fill="none" stroke="#2a2a2a" stroke-width="2"/>
+  <g clip-path="url(#fq-clip)">
+    <path d="M16 16h224v92H16z" fill="url(#fq-sheen)"/>
+  </g>
+
+  <!-- Outer precision ring -->
+  <circle cx="128" cy="122" r="78" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="1.5"/>
+  <circle cx="128" cy="122" r="78" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.5" stroke-dasharray="3 7" stroke-linecap="round"/>
+
+  <!-- Queue rails (left) -->
+  <g fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M46 86h52" stroke-opacity="0.28" stroke-width="3"/>
+    <path d="M46 102h66" stroke-opacity="0.55" stroke-width="3.5"/>
+    <path d="M46 118h74" stroke-opacity="0.9" stroke-width="4"/>
+    <path d="M46 134h58" stroke-opacity="0.4" stroke-width="3"/>
+    <!-- chevron tips -->
+    <path d="M98 86l8 0M112 102l8 0M120 118l10 0M104 134l8 0" stroke-opacity="0.95" stroke-width="4"/>
+    <path d="M106 80l12 6-12 6" stroke-opacity="0.35" stroke-width="2"/>
+    <path d="M120 96l12 6-12 6" stroke-opacity="0.55" stroke-width="2"/>
+    <path d="M130 112l14 6-14 6" stroke-opacity="0.95" stroke-width="2.25"/>
+    <path d="M112 128l12 6-12 6" stroke-opacity="0.45" stroke-width="2"/>
+  </g>
+
+  <!-- Isometric print / forge block -->
+  <g stroke-linejoin="round">
+    <!-- Top face -->
+    <path d="M148 78l46 24-46 24-46-24z" fill="#f5f5f5" stroke="#ffffff" stroke-width="1.25"/>
+    <!-- Layer striations on top -->
+    <path d="M118 94l30 16 30-16" fill="none" stroke="#111111" stroke-opacity="0.18" stroke-width="1.5"/>
+    <path d="M126 98l22 12 22-12" fill="none" stroke="#111111" stroke-opacity="0.12" stroke-width="1.25"/>
+    <!-- Right face -->
+    <path d="M194 102v44l-46 24v-44z" fill="#d0d0d0" stroke="#ffffff" stroke-width="1.25"/>
+    <!-- Left face -->
+    <path d="M102 102v44l46 24v-44z" fill="#9a9a9a" stroke="#ffffff" stroke-width="1.25"/>
+    <!-- Printed body layers -->
+    <path d="M108 118l40 21 40-21" fill="none" stroke="#111111" stroke-opacity="0.2" stroke-width="1.25"/>
+    <path d="M110 130l38 20 38-20" fill="none" stroke="#111111" stroke-opacity="0.16" stroke-width="1.25"/>
+    <path d="M112 142l36 19 36-19" fill="none" stroke="#111111" stroke-opacity="0.12" stroke-width="1.25"/>
+  </g>
+
+  <!-- Nozzle / gantry over the block -->
+  <g fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M128 52v14" stroke-opacity="0.85" stroke-width="3"/>
+    <path d="M112 52h32" stroke-opacity="0.35" stroke-width="2"/>
+    <path d="M120 66h16l-4 10h-8z" fill="#ffffff" stroke="#ffffff" stroke-width="1.5"/>
+    <circle cx="128" cy="80" r="2.5" fill="#0a0a0a" stroke="#ffffff" stroke-width="1.25"/>
+  </g>
+
+  <!-- Wordmark underline ticks -->
+  <g fill="#ffffff">
+    <rect x="78" y="198" width="28" height="4" rx="2" opacity="0.95"/>
+    <rect x="112" y="198" width="12" height="4" rx="2" opacity="0.45"/>
+    <rect x="130" y="198" width="48" height="4" rx="2" opacity="0.7"/>
+  </g>
+</svg>

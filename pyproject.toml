@@ -1,9 +1,20 @@
 [project]
-name = "kobra-neo-queue"
+name = "forgequeue"
 version = "0.1.0"
-description = "Continuous 3D printing queue runner with automated cooldown and gantry push-off for Anycubic Kobra Neo (Marlin)"
+description = "ForgeQueue — continuous Marlin print queue, auto cooldown & push-off ejector, and monochrome live 3D web dashboard for Anycubic Kobra Neo (Windows/Linux/macOS)"
 readme = "README.md"
 requires-python = ">=3.10"
+keywords = [
+    "3d-printing",
+    "marlin",
+    "anycubic",
+    "kobra-neo",
+    "print-queue",
+    "fastapi",
+    "websocket",
+    "pyserial",
+    "gcode",
+]
 dependencies = [
     "fastapi>=0.115.0",
     "pyserial>=3.5",
@@ -11,7 +22,13 @@ dependencies = [
     "uvicorn[standard]>=0.32.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/alhussein-jamil/forgequeue"
+Repository = "https://github.com/alhussein-jamil/forgequeue"
+Issues = "https://github.com/alhussein-jamil/forgequeue/issues"
+
 [project.scripts]
+forgequeue = "kobra_queue.cli:main"
 kobra-queue = "kobra_queue.cli:main"
 
 [build-system]

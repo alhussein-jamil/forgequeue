@@ -103,8 +103,8 @@ def _add_sweep_args(parser: argparse.ArgumentParser) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="kobra-queue",
-        description="Continuous print queue runner with cooldown & gantry push-off for Anycubic Kobra Neo.",
+        prog="forgequeue",
+        description="ForgeQueue — continuous Marlin print queue with cooldown & gantry push-off for Anycubic Kobra Neo.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 

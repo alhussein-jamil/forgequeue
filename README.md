@@ -1,14 +1,41 @@
-# Kobra Neo Queue & Live Print Studio
-
 <p align="center">
-  <img src="https://img.shields.io/badge/Python-3.10%2B-000000?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+" />
-  <img src="https://img.shields.io/badge/FastAPI-WebSocket-000000?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI & WebSocket" />
-  <img src="https://img.shields.io/badge/Firmware-Marlin%20USB%20115200-000000?style=flat-square" alt="Marlin USB 115200" />
-  <img src="https://img.shields.io/badge/Theme-Black%20%2F%20White%20(System)-000000?style=flat-square" alt="Black / White System Theme" />
-  <img src="https://img.shields.io/badge/Tests-pytest-000000?style=flat-square&logo=pytest&logoColor=white" alt="pytest" />
+  <img src="docs/logo.svg" alt="ForgeQueue" width="160" height="160" />
 </p>
 
-A local, multi-user **continuous 3D printing queue runner**, **automated cooldown & push-off ejector**, and **pure monochrome (Black / White) live 3D web dashboard** for the **Anycubic Kobra Neo** and compatible Marlin bedslingers over CH340 USB-to-serial (`115200` baud).
+<h1 align="center">ForgeQueue</h1>
+
+<p align="center">
+  <strong>Continuous Marlin print queue · auto cooldown &amp; push-off · live monochrome 3D studio</strong><br/>
+  Built for the <em>Anycubic Kobra Neo</em> and compatible bedslingers over CH340 USB-serial.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+" />
+  <img src="https://img.shields.io/badge/FastAPI-WebSocket-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI & WebSocket" />
+  <img src="https://img.shields.io/badge/pyserial-CH340-000000?style=flat-square" alt="pyserial CH340" />
+  <img src="https://img.shields.io/badge/Firmware-Marlin%20115200-FF6F00?style=flat-square" alt="Marlin USB 115200" />
+  <img src="https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20macOS-111111?style=flat-square" alt="Windows Linux macOS" />
+  <img src="https://img.shields.io/badge/UI-Black%20%2F%20White-000000?style=flat-square" alt="Black / White UI" />
+  <img src="https://img.shields.io/badge/Tests-pytest-0A9EDC?style=flat-square&logo=pytest&logoColor=white" alt="pytest" />
+  <img src="https://img.shields.io/badge/Package%20manager-uv-DE5FE9?style=flat-square" alt="uv" />
+</p>
+
+<p align="center">
+  <code>python</code>
+  · <code>fastapi</code>
+  · <code>uvicorn</code>
+  · <code>pyserial</code>
+  · <code>marlin</code>
+  · <code>3d-printing</code>
+  · <code>anycubic-kobra-neo</code>
+  · <code>print-queue</code>
+  · <code>websocket</code>
+  · <code>gcode</code>
+</p>
+
+---
+
+Local multi-user **continuous 3D printing queue**, **automated cooldown & gantry push-off ejector**, and **pure monochrome (Black / White) live 3D web dashboard** for the **Anycubic Kobra Neo** and compatible Marlin printers (`115200` baud CH340).
 
 <p align="center">
   <img src="docs/screenshots/dashboard-dark.png" alt="Dashboard in Pure Black Mode" width="100%" />
@@ -134,21 +161,23 @@ Open **http://127.0.0.1:8765** on your PC, or **`http://<YOUR-PC-LAN-IP>:8765`**
 
 ```bash
 # Explicit files with repeat counts
-uv run kobra-queue run partA.gcode x3 partB.gcode x2 --eject-temp 28.0 --sweep-z 2.0
+uv run forgequeue run partA.gcode x3 partB.gcode x2 --eject-temp 28.0 --sweep-z 2.0
 
 # Folder queue mode
-uv run kobra-queue run --queue-dir queue --done-dir done --watch
+uv run forgequeue run --queue-dir queue --done-dir done --watch
 
 # Web dashboard
-uv run kobra-queue web --host 0.0.0.0 --web-port 8765 --auto-connect
+uv run forgequeue web --host 0.0.0.0 --web-port 8765 --auto-connect
 ```
+
+`kobra-queue` remains as a compatibility alias for the same CLI entry point.
 
 ---
 
 ## Architecture & Project Structure
 
 ```text
-kobra-neo-queue/
+forgequeue/
 ├── src/kobra_queue/
 │   ├── marlin.py          # CH340 auto-detect, pipelined checksum serial streamer, M420 V mesh parser
 │   ├── gcode.py           # Comment stripping, repeat parser, 3D layer preview geometry parser
@@ -157,8 +186,10 @@ kobra-neo-queue/
 │   ├── power.py           # Cross-platform sleep prevention (Windows / macOS caffeinate / Linux systemd-inhibit)
 │   ├── cli.py             # CLI entry point (check, dry-sweep, run, web)
 │   └── static/index.html  # Single-file monochrome web studio (3D Canvas, Queue, Calibration, Console)
+├── docs/
+│   ├── logo.svg           # Brand mark
+│   └── screenshots/       # UI screenshots for documentation
 ├── tests/                 # pytest unit tests for G-code parsing, Marlin checksums, mesh & options
-├── docs/screenshots/      # UI screenshots for documentation
 ├── FIRMWARE.md            # Custom Marlin v1.3.3 & Klipper flashing and Z-offset calibration guide
 ├── Makefile               # Developer and operator command shortcuts
 └── pyproject.toml         # Package metadata and dependencies
@@ -177,3 +208,9 @@ See **[FIRMWARE.md](FIRMWARE.md)** for open-source firmware upgrades (Custom Mar
 ```bash
 uv run --with pytest pytest -v
 ```
+
+---
+
+## License
+
+Use and modify freely for personal and workshop printing workflows. Contributions welcome via pull request.

@@ -1,4 +1,4 @@
-# Anycubic Kobra Neo — Continuous Print Queue & Live Web Dashboard
+# ForgeQueue — Continuous Marlin Print Queue & Live Web Dashboard
 # Usage: make <target> [VAR=value]
 
 PORT       ?=
@@ -16,8 +16,8 @@ UNAME_S    := $(shell uname -s 2>/dev/null || echo Unknown)
 .PHONY: help install check dry-sweep web web-local run watch test mesh z-offset stop firmware-download firewall clean
 
 help: ## Show available make targets
-	@echo "Anycubic Kobra Neo Queue & Live Dashboard"
-	@echo "========================================="
+	@echo "ForgeQueue — Kobra Neo Queue & Live Dashboard"
+	@echo "============================================="
 	@echo "  make install           Install dependencies via uv"
 	@echo "  make check             Verify CH340 serial port, M115 firmware, and M105 temps"
 	@echo "  make dry-sweep         Home (G28) and test push-off sweep at Z=$(SWEEP_Z)mm (heaters OFF)"
@@ -37,22 +37,22 @@ install: ## Sync Python environment and dependencies with uv
 	uv sync
 
 check: ## Verify serial port, M115 firmware info, and M105 temperatures
-	uv run kobra-queue check $(PORT_FLAG) --baud $(BAUD)
+	uv run forgequeue check $(PORT_FLAG) --baud $(BAUD)
 
 dry-sweep: ## Home (G28) and run push-off sweep with heaters off
-	uv run kobra-queue dry-sweep $(PORT_FLAG) --baud $(BAUD) --sweep-z $(SWEEP_Z)
+	uv run forgequeue dry-sweep $(PORT_FLAG) --baud $(BAUD) --sweep-z $(SWEEP_Z)
 
 web: ## Start live multi-user web dashboard (LAN + mobile accessible)
-	uv run kobra-queue web $(PORT_FLAG) --baud $(BAUD) --host $(HOST) --web-port $(WEB_PORT) --eject-temp $(EJECT_TEMP) --sweep-z $(SWEEP_Z) --auto-connect
+	uv run forgequeue web $(PORT_FLAG) --baud $(BAUD) --host $(HOST) --web-port $(WEB_PORT) --eject-temp $(EJECT_TEMP) --sweep-z $(SWEEP_Z) --auto-connect
 
 web-local: ## Start live web dashboard on localhost only
-	uv run kobra-queue web $(PORT_FLAG) --baud $(BAUD) --host 127.0.0.1 --web-port $(WEB_PORT) --eject-temp $(EJECT_TEMP) --sweep-z $(SWEEP_Z) --auto-connect
+	uv run forgequeue web $(PORT_FLAG) --baud $(BAUD) --host 127.0.0.1 --web-port $(WEB_PORT) --eject-temp $(EJECT_TEMP) --sweep-z $(SWEEP_Z) --auto-connect
 
 run: ## Run folder queue (queue/ -> done/) with automated cooldown & push-off
-	uv run kobra-queue run $(PORT_FLAG) --baud $(BAUD) --eject-temp $(EJECT_TEMP) --sweep-z $(SWEEP_Z)
+	uv run forgequeue run $(PORT_FLAG) --baud $(BAUD) --eject-temp $(EJECT_TEMP) --sweep-z $(SWEEP_Z)
 
 watch: ## Watch queue/ continuously for new .gcode files
-	uv run kobra-queue run $(PORT_FLAG) --baud $(BAUD) --eject-temp $(EJECT_TEMP) --sweep-z $(SWEEP_Z) --watch
+	uv run forgequeue run $(PORT_FLAG) --baud $(BAUD) --eject-temp $(EJECT_TEMP) --sweep-z $(SWEEP_Z) --watch
 
 test: ## Run unit test suite
 	uv run --with pytest pytest -v
