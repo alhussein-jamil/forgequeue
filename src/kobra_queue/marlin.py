@@ -1,14 +1,15 @@
-"""Marlin serial protocol client and CH340 COM port auto-detection."""
+"""Marlin serial protocol client and CH340 serial-port auto-detection."""
 
 from __future__ import annotations
 
 import logging
 import re
+import sys
 import time
 from collections import deque
 from dataclasses import dataclass
 import threading
-from typing import Callable, Iterable, Optional
+from typing import Callable, Iterable, Optional, Sequence
 
 import serial
 import serial.tools.list_ports
@@ -17,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 CH340_VID = 0x1A86
 CH340_PID = 0x7523
+_CH340_NAME_MARKERS = ("CH340", "WCH", "USB-SERIAL", "USB SERIAL")
 
 _TEMP_RE = re.compile(
     r"T:(?P<hotend>-?\d+(?:\.\d+)?)\s*/(?P<hotend_target>-?\d+(?:\.\d+)?)"
@@ -85,16 +87,67 @@ def parse_temperatures(text: str) -> Optional[Temperatures]:
     )
 
 
+def _looks_like_ch340(port: serial.tools.list_ports.ListPortInfo) -> bool:
+    if port.vid == CH340_VID and port.pid == CH340_PID:
+        return True
+    blob = " ".join(
+        part
+        for part in (port.description, port.hwid, port.manufacturer, port.product)
+        if part
+    ).upper()
+    return any(marker in blob for marker in _CH340_NAME_MARKERS)
+
+
+def _port_preference(device: str) -> tuple[int, str]:
+    """Rank candidate devices so macOS prefers cu.* and Linux prefers ttyUSB/ACM."""
+    name = device.lower()
+    if sys.platform == "darwin":
+        if "/cu." in name or name.startswith("cu."):
+            return (0, name)
+        if "/tty." in name or name.startswith("tty."):
+            return (2, name)
+        return (1, name)
+    if "ttyusb" in name:
+        return (0, name)
+    if "ttyacm" in name:
+        return (1, name)
+    if name.startswith("com"):
+        return (0, name)
+    return (2, name)
+
+
+def _select_preferred_port(ports: Sequence[serial.tools.list_ports.ListPortInfo]) -> str:
+    ranked = sorted(ports, key=lambda p: _port_preference(p.device))
+    return ranked[0].device
+
+
+def default_serial_port_hint() -> str:
+    """UI / docs placeholder for the common serial path on this host OS."""
+    if sys.platform == "win32":
+        return "COM3"
+    if sys.platform == "darwin":
+        return "/dev/cu.usbserial-0001"
+    return "/dev/ttyUSB0"
+
+
+def _missing_device_hint() -> str:
+    if sys.platform == "win32":
+        return "Check USB cable, printer power, and the CH340 driver in Device Manager."
+    if sys.platform == "darwin":
+        return (
+            "Check USB cable/power, allow the accessory if macOS prompts, "
+            "and prefer a /dev/cu.* device over /dev/tty.*."
+        )
+    return (
+        "Check USB cable/power, then ensure your user can open the port "
+        "(usually: sudo usermod -aG dialout $USER && re-login)."
+    )
+
+
 def find_ch340_port() -> str:
-    """Auto-detect the CH340 USB-to-serial COM port on Windows."""
+    """Auto-detect the CH340 USB-serial device on Windows, macOS, or Linux."""
     ports = list(serial.tools.list_ports.comports())
-    matches = [
-        p
-        for p in ports
-        if (p.vid == CH340_VID and p.pid == CH340_PID)
-        or "CH340" in (p.description or "").upper()
-        or "CH340" in (p.hwid or "").upper()
-    ]
+    matches = [p for p in ports if _looks_like_ch340(p)]
 
     if len(matches) == 1:
         p = matches[0]
@@ -102,6 +155,16 @@ def find_ch340_port() -> str:
         return p.device
 
     if len(matches) > 1:
+        # Multiple logical nodes for one USB device (common on macOS tty/cu) — pick best.
+        unique_hw = {(p.vid, p.pid, p.serial_number or p.hwid) for p in matches}
+        if len(unique_hw) == 1:
+            device = _select_preferred_port(matches)
+            logger.info(
+                "Detected CH340 printer on %s (%d nodes; preferred path)",
+                device,
+                len(matches),
+            )
+            return device
         names = ", ".join(f"{p.device} ({p.description})" for p in matches)
         raise MarlinError(
             f"Multiple CH340 devices found: {names}. Specify one with --port."
@@ -109,8 +172,7 @@ def find_ch340_port() -> str:
 
     available = ", ".join(f"{p.device} ({p.description})" for p in ports) or "none"
     raise MarlinError(
-        f"No CH340 serial device found (available ports: {available}). "
-        "Check USB-C cable, printer power, and CH340 driver in Device Manager."
+        f"No CH340 serial device found (available ports: {available}). {_missing_device_hint()}"
     )
 
 
@@ -160,12 +222,23 @@ class MarlinPrinter:
     def connect(self) -> None:
         """Open serial port, wait for Marlin boot, and sync line numbers."""
         logger.info("Connecting to %s at %d baud...", self.port, self.baud)
-        self._ser = serial.Serial(
-            port=self.port,
-            baudrate=self.baud,
-            timeout=self.read_timeout,
-            write_timeout=5.0,
-        )
+        try:
+            self._ser = serial.Serial(
+                port=self.port,
+                baudrate=self.baud,
+                timeout=self.read_timeout,
+                write_timeout=5.0,
+            )
+        except serial.SerialException as exc:
+            hint = ""
+            if sys.platform.startswith("linux") and (
+                "Permission denied" in str(exc) or isinstance(exc, PermissionError)
+            ):
+                hint = (
+                    " Permission denied opening the serial port — add your user to the "
+                    "dialout group (sudo usermod -aG dialout $USER) and re-login."
+                )
+            raise MarlinError(f"Failed to open serial port {self.port}: {exc}.{hint}") from exc
         # Opening the port toggles DTR on CH340 and resets Marlin; wait for boot.
         time.sleep(2.5)
         self._rx_buf.clear()

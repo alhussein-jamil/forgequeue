@@ -29,7 +29,7 @@ A local, multi-user **continuous 3D printing queue runner**, **automated cooldow
   - **Live Mid-Print Priority Tuning:** Speed `10–300%` (`M220`), Flow (`M221`), Fan (`M106`), Live Temps (`M104`/`M140`), Linear Advance `K` (`M900`), and BabyStepping (`M290` + `M500`).
   - **Calibration Suite:** 5×5 Bed Leveling Mesh Heatmap (`M420 V`), one-click `G29` Auto-Level, Guided Paper-Test Z-Offset Wizard, PLA Load/Unload, and Hotend/Bed PID Autotune (`M303`).
   - **Multi-User LAN Sync:** WebSocket broadcast keeps desktop and phone clients synced with live user presence, drag-and-drop `.gcode` uploads, drag-to-reorder queue, and history re-queue.
-- **Windows Host Safety:** Prevents Windows sleep/USB suspend (`SetThreadExecutionState`) while printing, and provides instant E-STOP (`M112` / heaters off + Z lift).
+- **Cross-Platform Host Safety:** Prevents sleep/USB suspend while printing on **Windows** (`SetThreadExecutionState`), **macOS** (`caffeinate`), and **Linux** (`systemd-inhibit`), plus instant E-STOP (`M112` / heaters off + Z lift).
 
 ---
 
@@ -81,14 +81,21 @@ Full touch support (1-finger 3D orbit, 2-finger pinch-zoom & pan) and a fixed bo
 
 ## Quick Start
 
-Requires **Python 3.10+** and [`uv`](https://docs.astral.sh/uv/) (plus `make` if using Makefile targets).
+Requires **Python 3.10+** and [`uv`](https://docs.astral.sh/uv/) (plus `make` if using Makefile targets). Runs on **Windows**, **Linux**, and **macOS**.
 
 ```bash
 # 1. Install dependencies
 make install
 
-# 2. Verify CH340 COM port, M115 firmware, and M105 temperatures
+# Linux only (once): allow serial access, then re-login
+# sudo usermod -aG dialout $USER
+
+# 2. Verify CH340 serial port, M115 firmware, and M105 temperatures
 make check
+# Optional explicit port examples:
+# make check PORT=COM3
+# make check PORT=/dev/ttyUSB0
+# make check PORT=/dev/cu.usbserial-0001
 
 # 3. Test push-off clearance (heaters OFF, Z=2.0mm) before real prints
 make dry-sweep
@@ -97,7 +104,7 @@ make dry-sweep
 make web
 ```
 
-Open **http://127.0.0.1:8765** on your PC, or **`http://<YOUR-PC-LAN-IP>:8765`** on your phone (run `make firewall` if Windows Firewall blocks port `8765`).
+Open **http://127.0.0.1:8765** on your PC, or **`http://<YOUR-PC-LAN-IP>:8765`** on your phone. If the firewall blocks port `8765`, run `make firewall` and apply the printed Windows / Linux / macOS rule.
 
 ---
 
@@ -107,7 +114,8 @@ Open **http://127.0.0.1:8765** on your PC, or **`http://<YOUR-PC-LAN-IP>:8765`**
 | --- | --- |
 | `make help` | Show all available targets |
 | `make install` | Sync Python dependencies via `uv` |
-| `make check` | Auto-detect CH340 COM port, verify `M115` & `M105` |
+| `make check` | Auto-detect CH340 serial port, verify `M115` & `M105` |
+| `make firewall` | Print OS firewall (+ Linux `dialout`) commands for LAN access |
 | `make dry-sweep SWEEP_Z=2.0` | Home (`G28`) and test push-off sweep with heaters off |
 | `make web WEB_PORT=8765` | Start multi-user web dashboard (`0.0.0.0:8765`) |
 | `make web-local` | Start web dashboard on `127.0.0.1` only |
@@ -146,7 +154,7 @@ kobra-neo-queue/
 │   ├── gcode.py           # Comment stripping, repeat parser, 3D layer preview geometry parser
 │   ├── runner.py          # Cooldown polling, gantry push-off sweep, continuous CLI queue runner
 │   ├── server.py          # FastAPI REST + WebSocket multi-user printer & queue manager
-│   ├── power.py           # Windows sleep/USB suspend prevention (SetThreadExecutionState)
+│   ├── power.py           # Cross-platform sleep prevention (Windows / macOS caffeinate / Linux systemd-inhibit)
 │   ├── cli.py             # CLI entry point (check, dry-sweep, run, web)
 │   └── static/index.html  # Single-file monochrome web studio (3D Canvas, Queue, Calibration, Console)
 ├── tests/                 # pytest unit tests for G-code parsing, Marlin checksums, mesh & options

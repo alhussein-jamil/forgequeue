@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sys
 import threading
 import time
 import uuid
@@ -18,8 +19,15 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from .gcode import analyze_gcode, iter_gcode_commands, parse_gcode_preview
-from .marlin import MarlinError, MarlinPrinter, Temperatures, find_ch340_port, parse_bed_mesh
-from .power import prevent_windows_sleep
+from .marlin import (
+    MarlinError,
+    MarlinPrinter,
+    Temperatures,
+    default_serial_port_hint,
+    find_ch340_port,
+    parse_bed_mesh,
+)
+from .power import prevent_sleep
 from .runner import SweepConfig, _execute_push_off_sweep
 
 logger = logging.getLogger(__name__)
@@ -700,7 +708,7 @@ class PrinterManager:
             return
 
         prev_m84 = False
-        with prevent_windows_sleep():
+        with prevent_sleep():
             while not self._stop_event.is_set():
                 with self._lock:
                     next_item = next((j for j in self.queue if j.status == "queued"), None)
@@ -886,6 +894,10 @@ class PrinterManager:
             return {
                 "state": self.state,
                 "port": self._connected_port,
+                "host": {
+                    "platform": sys.platform,
+                    "serial_port_hint": default_serial_port_hint(),
+                },
                 "firmware": self._firmware,
                 "z_offset": self.z_offset,
                 "last_error": self.last_error,

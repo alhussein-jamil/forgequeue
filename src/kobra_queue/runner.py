@@ -12,7 +12,7 @@ from typing import Optional, Sequence
 
 from .gcode import GcodeAnalysis, analyze_gcode, iter_gcode_commands
 from .marlin import MarlinError, MarlinPrinter, find_ch340_port
-from .power import prevent_windows_sleep
+from .power import prevent_sleep
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +33,7 @@ def _resolve_port(port: Optional[str]) -> str:
 
 
 def check_printer(port: Optional[str] = None, baud: int = 115200) -> None:
-    """Verify COM port, Marlin M115 firmware info, and M105 temperatures."""
+    """Verify serial port, Marlin M115 firmware info, and M105 temperatures."""
     resolved = _resolve_port(port)
     with MarlinPrinter(resolved, baud=baud) as printer:
         fw_lines = printer.get_firmware_info()
@@ -222,7 +222,7 @@ def run_explicit_queue(
     total_jobs = len(expanded)
     logger.info("Starting explicit queue (%d total print job(s)) on %s.", total_jobs, resolved)
 
-    with prevent_windows_sleep():
+    with prevent_sleep():
         with MarlinPrinter(resolved, baud=baud) as printer:
             prev_ended_with_m84 = False
             try:
@@ -284,7 +284,7 @@ def run_folder_queue(
         watch,
     )
 
-    with prevent_windows_sleep():
+    with prevent_sleep():
         with MarlinPrinter(resolved, baud=baud) as printer:
             prev_ended_with_m84 = False
             completed = 0

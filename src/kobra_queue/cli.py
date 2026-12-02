@@ -52,7 +52,7 @@ def _add_connection_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--port",
         default=None,
-        help="COM port (e.g. COM3). Auto-detects CH340 if omitted.",
+        help="Serial port (COM3, /dev/ttyUSB0, /dev/cu.usbserial-*). Auto-detects CH340 if omitted.",
     )
     parser.add_argument(
         "--baud",
@@ -108,7 +108,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_check = sub.add_parser("check", help="Verify COM port, M115 firmware info, and M105 temps.")
+    p_check = sub.add_parser("check", help="Verify serial port, M115 firmware info, and M105 temps.")
     _add_connection_args(p_check)
 
     p_dry = sub.add_parser(

@@ -10,6 +10,7 @@ SWEEP_Z    ?= 2.0
 Z_OFFSET   ?= -3.00
 
 PORT_FLAG  := $(if $(PORT),--port $(PORT),)
+UNAME_S    := $(shell uname -s 2>/dev/null || echo Unknown)
 
 .DEFAULT_GOAL := help
 .PHONY: help install check dry-sweep web web-local run watch test mesh z-offset stop firmware-download firewall clean
@@ -18,7 +19,7 @@ help: ## Show available make targets
 	@echo "Anycubic Kobra Neo Queue & Live Dashboard"
 	@echo "========================================="
 	@echo "  make install           Install dependencies via uv"
-	@echo "  make check             Verify CH340 COM port, M115 firmware, and M105 temps"
+	@echo "  make check             Verify CH340 serial port, M115 firmware, and M105 temps"
 	@echo "  make dry-sweep         Home (G28) and test push-off sweep at Z=$(SWEEP_Z)mm (heaters OFF)"
 	@echo "  make web               Start live web dashboard on http://$(HOST):$(WEB_PORT) (LAN + phone)"
 	@echo "  make web-local         Start web dashboard on localhost only (127.0.0.1:$(WEB_PORT))"
@@ -29,13 +30,13 @@ help: ## Show available make targets
 	@echo "  make z-offset          Save Z-offset to EEPROM (usage: make z-offset Z_OFFSET=-2.85)"
 	@echo "  make stop              Emergency stop: heaters off (M104/M140 S0) + lift Z+10mm"
 	@echo "  make firmware-download Download custom Marlin v1.3.3 firmware.bin into firmware/"
-	@echo "  make firewall          Print Windows Firewall rule to allow phone/LAN access on $(WEB_PORT)"
+	@echo "  make firewall          Print OS firewall command to allow phone/LAN access on $(WEB_PORT)"
 	@echo "  make clean             Remove caches and temporary logs"
 
 install: ## Sync Python environment and dependencies with uv
 	uv sync
 
-check: ## Verify COM port, M115 firmware info, and M105 temperatures
+check: ## Verify serial port, M115 firmware info, and M105 temperatures
 	uv run kobra-queue check $(PORT_FLAG) --baud $(BAUD)
 
 dry-sweep: ## Home (G28) and run push-off sweep with heaters off
@@ -68,9 +69,24 @@ stop: ## Emergency stop: heaters off and lift Z+10mm
 firmware-download: ## Download Kobra Neo v1.3.3 Linear Advance firmware.bin to firmware/
 	uv run python -c "import json, pathlib, urllib.request; rel = json.loads(urllib.request.urlopen('https://api.github.com/repos/ElijahCuff/Kobra_Neo_1.3.3_Firmware/releases/latest').read()); url = next(a['browser_download_url'] for a in rel['assets'] if a['name']=='firmware.bin'); out = pathlib.Path('firmware/firmware.bin'); out.parent.mkdir(exist_ok=True); urllib.request.urlretrieve(url, out); print(f'Downloaded {out} ({out.stat().st_size} bytes)')"
 
-firewall: ## Show Admin PowerShell command to allow phone/LAN access on Windows
-	@echo Run in an Administrator PowerShell:
-	@echo New-NetFirewallRule -DisplayName "Kobra Neo Web UI ($(WEB_PORT))" -Direction Inbound -Protocol TCP -LocalPort $(WEB_PORT) -Action Allow -Profile Private
+firewall: ## Show host firewall command to allow phone/LAN access (Windows / Linux / macOS)
+ifeq ($(OS),Windows_NT)
+	@echo 'Run in an Administrator PowerShell:'
+	@echo 'New-NetFirewallRule -DisplayName "Kobra Neo Web UI ($(WEB_PORT))" -Direction Inbound -Protocol TCP -LocalPort $(WEB_PORT) -Action Allow -Profile Private'
+else ifeq ($(UNAME_S),Darwin)
+	@echo 'macOS: allow TCP $(WEB_PORT) in System Settings → Network → Firewall, or temporarily:'
+	@echo 'sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add $$(command -v python3)'
+	@echo 'sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp $$(command -v python3)'
+else
+	@echo 'Linux ufw:'
+	@echo 'sudo ufw allow $(WEB_PORT)/tcp comment "Kobra Neo Web UI"'
+	@echo
+	@echo 'Linux firewalld:'
+	@echo 'sudo firewall-cmd --add-port=$(WEB_PORT)/tcp --permanent && sudo firewall-cmd --reload'
+	@echo
+	@echo 'Serial access (once per user):'
+	@echo 'sudo usermod -aG dialout $$USER && echo "Re-login for dialout group to apply"'
+endif
 
 clean: ## Clean pytest cache and log files
 	uv run python -c "import shutil, pathlib; [shutil.rmtree(p, ignore_errors=True) for p in (pathlib.Path('.pytest_cache'), pathlib.Path('logs'))]"

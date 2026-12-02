@@ -1304,7 +1304,7 @@
                 <div class="grid grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs mb-1" style="color: var(--text-secondary);">Serial Port</label>
-                    <input id="setSerialPort" type="text" value="/dev/ttyUSB0" class="input-field w-full px-3 py-2 text-xs font-mono" />
+                    <input id="setSerialPort" type="text" value="" placeholder="auto (CH340) — COM3 / /dev/ttyUSB0 / /dev/cu.*" class="input-field w-full px-3 py-2 text-xs font-mono" />
                   </div>
                   <div>
                     <label class="block text-xs mb-1" style="color: var(--text-secondary);">Baud Rate</label>
@@ -1657,6 +1657,11 @@
         if (ejEl && document.activeElement !== ejEl) ejEl.value = snap.sweep.eject_temp ?? 32;
         if (szEl && document.activeElement !== szEl) szEl.value = snap.sweep.sweep_z ?? 2.0;
       }
+      if (snap.host && snap.host.serial_port_hint && !state.settings.serialPort) {
+        state.settings.serialPort = snap.host.serial_port_hint;
+        const spEl = document.getElementById('setSerialPort');
+        if (spEl && document.activeElement !== spEl) spEl.value = state.settings.serialPort;
+      }
 
       // Online users & USB pipeline HUD
       const onCnt = document.getElementById('hdrOnlineCount');
@@ -1838,8 +1843,9 @@
         return;
       }
       if (state.printer.status === 'Disconnected') {
-        const res = await PrinterAPI.connect();
-        if (res.ok) showToast(`Connected to printer (${res.port || 'COM3'}).`, 'success');
+        const port = (state.settings.serialPort || '').trim();
+        const res = await PrinterAPI.connect(port || undefined);
+        if (res.ok) showToast(`Connected to printer (${res.port || state.settings.serialPort || 'auto'}).`, 'success');
       } else {
         const res = await PrinterAPI.disconnect();
         if (res.ok) showToast('Disconnected from printer.', 'info');
@@ -1865,7 +1871,7 @@
         protocol: 'generic',
         apiUrl: _defaultApiUrl,
         wsUrl: _defaultWsUrl,
-        serialPort: 'COM3',
+        serialPort: '',
         baudRate: '115200',
         printerName: 'Anycubic Kobra Neo',
         volX: 220,
