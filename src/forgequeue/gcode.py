@@ -27,6 +27,16 @@ def strip_gcode_line(raw_line: str) -> str:
     return raw_line.strip()
 
 
+def filter_gcode_for_options(commands: Iterator[str], recalibrate_g29: bool) -> Iterator[str]:
+    """Optionally replace G29 with M420 S1 so prints reuse the saved EEPROM mesh."""
+    for cmd in commands:
+        word = cmd.split(None, 1)[0].upper()
+        if word == "G29" and not recalibrate_g29:
+            yield "M420 S1"
+        else:
+            yield cmd
+
+
 def iter_gcode_commands(path: Path) -> Iterator[str]:
     """Yield cleaned, non-empty G-code commands from a file."""
     with path.open("r", encoding="utf-8", errors="replace") as f:

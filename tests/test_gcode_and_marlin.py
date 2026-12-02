@@ -4,9 +4,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from kobra_queue.gcode import analyze_gcode, parse_gcode_preview, parse_queue_args, strip_gcode_line
-from kobra_queue.marlin import _marlin_checksum, default_serial_port_hint, parse_bed_mesh, parse_temperatures
-from kobra_queue.server import PrinterManager, filter_gcode_for_options
+from forgequeue.gcode import (
+    analyze_gcode,
+    filter_gcode_for_options,
+    parse_gcode_preview,
+    parse_queue_args,
+    strip_gcode_line,
+)
+from forgequeue.manager import PrinterManager
+from forgequeue.marlin import (
+    _marlin_checksum,
+    default_serial_port_hint,
+    parse_bed_mesh,
+    parse_temperatures,
+)
 
 
 def test_strip_gcode_line() -> None:
@@ -121,11 +132,9 @@ def test_filter_gcode_for_options() -> None:
     assert list(filter_gcode_for_options(iter(cmds), recalibrate_g29=True)) == cmds
 
 
-def test_snapshot_includes_host_serial_hint() -> None:
-    snap = PrinterManager().snapshot()
+def test_snapshot_includes_host_serial_hint(tmp_path: Path) -> None:
+    snap = PrinterManager(upload_dir=tmp_path / "queue", library_dir=tmp_path / "library").snapshot()
     assert "host" in snap
     assert snap["host"]["serial_port_hint"] == default_serial_port_hint()
     assert isinstance(snap["host"]["platform"], str)
     assert snap["host"]["platform"]
-
-

@@ -1,4 +1,4 @@
-"""Allow `python -m kobra_queue` invocation."""
+"""Allow `python -m forgequeue` invocation."""
 
 import sys
 

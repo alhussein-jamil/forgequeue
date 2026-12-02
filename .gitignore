@@ -4,17 +4,17 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+.ruff_cache/
 dist/
 build/
 
-# Runtime logs, local prints, and task-specific slicing
+# Runtime logs and local print artifacts
 logs/
 queue/*.gcode
 done/*.gcode
-sliced_gripper/
-profiles/
-slice_gripper.py
+library/*.gcode
 firmware/*.bin
+profiles/
 test_slice/
 _tmp_slice/
 

@@ -67,7 +67,7 @@ def dry_sweep(
             printer.send_command("G28")
             printer.send_command("M400")
 
-            _execute_push_off_sweep(printer, sweep)
+            execute_push_off_sweep(printer, sweep)
             logger.info("Dry-sweep complete.")
         except KeyboardInterrupt:
             logger.warning("Dry-sweep interrupted by user (Ctrl+C).")
@@ -75,7 +75,7 @@ def dry_sweep(
             raise
 
 
-def _execute_push_off_sweep(printer: MarlinPrinter, sweep: SweepConfig) -> None:
+def execute_push_off_sweep(printer: MarlinPrinter, sweep: SweepConfig) -> None:
     """Move behind part, drop to sweep_z, retract bed to push part off, lift clear."""
     logger.info(
         "Executing push-off sweep (X=%.1f, Y=%.1f -> Y=0 at Z=%.2f mm)...",
@@ -124,7 +124,7 @@ def cooldown_and_eject(printer: MarlinPrinter, sweep: SweepConfig) -> None:
         time.sleep(sweep.poll_interval)
 
     printer.send_command("M107")
-    _execute_push_off_sweep(printer, sweep)
+    execute_push_off_sweep(printer, sweep)
     logger.info("Cooldown & ejection sequence complete.")
 
 

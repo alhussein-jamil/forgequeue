@@ -5,10 +5,10 @@ from __future__ import annotations
 import logging
 import re
 import sys
+import threading
 import time
 from collections import deque
 from dataclasses import dataclass
-import threading
 from typing import Callable, Iterable, Optional, Sequence
 
 import serial

@@ -1,16 +1,18 @@
-"""CLI entry point for kobra-queue."""
+"""CLI entry point for ForgeQueue."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, Sequence
 
 from .gcode import parse_queue_args
-from .marlin import MarlinError
+from .marlin import MarlinError, MarlinPrinter, find_ch340_port
 from .runner import (
     SweepConfig,
     check_printer,
@@ -23,7 +25,7 @@ from .runner import (
 def _setup_logging(log_dir: Path, verbose: bool = False) -> Path:
     log_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    log_path = log_dir / f"kobra_queue_{stamp}.log"
+    log_path = log_dir / f"forgequeue_{stamp}.log"
 
     level = logging.DEBUG if verbose else logging.INFO
     fmt = "%(asctime)s [%(levelname)s] %(message)s"
@@ -101,6 +103,13 @@ def _add_sweep_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _open_printer(port: Optional[str], baud: int) -> MarlinPrinter:
+    resolved = port or find_ch340_port()
+    printer = MarlinPrinter(resolved, baud=baud)
+    printer.connect()
+    return printer
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="forgequeue",
@@ -171,15 +180,32 @@ def build_parser() -> argparse.ArgumentParser:
         help="HTTP/WebSocket port (default: 8765).",
     )
     p_web.add_argument(
-        "--preload-gripper",
-        action="store_true",
-        help="Preload the 22 remaining gripper parts (skipping 00_fit_test_coupon_v3).",
-    )
-    p_web.add_argument(
         "--auto-connect",
         action="store_true",
         help="Automatically connect to the printer on server startup.",
     )
+
+    p_mesh = sub.add_parser("mesh", help="Print current M420 V bed leveling mesh.")
+    _add_connection_args(p_mesh)
+
+    p_z = sub.add_parser("z-offset", help="Set M851 Z offset and save with M500.")
+    _add_connection_args(p_z)
+    p_z.add_argument("offset", type=float, help="Z offset value (e.g. -2.85).")
+
+    p_stop = sub.add_parser("stop", help="Emergency stop: heaters off + lift Z.")
+    _add_connection_args(p_stop)
+
+    p_fw = sub.add_parser(
+        "firmware-download",
+        help="Download custom Marlin v1.3.3 firmware.bin into firmware/.",
+    )
+    p_fw.add_argument(
+        "--log-dir",
+        type=Path,
+        default=Path("logs"),
+        help="Directory for timestamped log files (default: logs/).",
+    )
+    p_fw.add_argument("-v", "--verbose", action="store_true", help="Enable debug logging.")
 
     return parser
 
@@ -193,6 +219,48 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         if args.command == "check":
             check_printer(port=args.port, baud=args.baud)
+            return 0
+
+        if args.command == "firmware-download":
+            rel = json.loads(
+                urllib.request.urlopen(
+                    "https://api.github.com/repos/ElijahCuff/Kobra_Neo_1.3.3_Firmware/releases/latest"
+                ).read()
+            )
+            url = next(
+                a["browser_download_url"] for a in rel["assets"] if a["name"] == "firmware.bin"
+            )
+            out = Path("firmware/firmware.bin")
+            out.parent.mkdir(exist_ok=True)
+            urllib.request.urlretrieve(url, out)
+            logger.info("Downloaded %s (%d bytes)", out, out.stat().st_size)
+            return 0
+
+        if args.command == "mesh":
+            printer = _open_printer(args.port, args.baud)
+            try:
+                print("\n".join(printer.send_command("M420 V")))
+            finally:
+                printer.close()
+            return 0
+
+        if args.command == "z-offset":
+            printer = _open_printer(args.port, args.baud)
+            try:
+                printer.send_command(f"M851 Z{args.offset}")
+                printer.send_command("M500")
+                print("\n".join(printer.send_command("M851")))
+            finally:
+                printer.close()
+            return 0
+
+        if args.command == "stop":
+            printer = _open_printer(args.port, args.baud)
+            try:
+                printer.emergency_stop()
+                printer.send_command("M107")
+            finally:
+                printer.close()
             return 0
 
         sweep = SweepConfig(
@@ -229,11 +297,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
         if args.command == "web":
             import uvicorn
-            from .server import PrinterManager, create_app
+
+            from .app import create_app
+            from .manager import PrinterManager
 
             manager = PrinterManager(port=args.port, baud=args.baud, sweep=sweep)
-            if args.preload_gripper:
-                manager.load_gripper_remaining(submitted_by="Alhus")
             if args.auto_connect:
                 try:
                     manager.connect()

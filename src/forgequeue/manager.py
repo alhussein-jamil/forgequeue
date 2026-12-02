@@ -1,24 +1,21 @@
-"""Multi-user FastAPI + WebSocket server for Kobra Neo print queue & 3D monitor."""
+"""Printer, queue, and calibration coordinator."""
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import sys
 import threading
 import time
 import uuid
 from collections import deque
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Iterator, Optional
+from typing import Any, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse
-from pydantic import BaseModel
+from fastapi import HTTPException
 
-from .gcode import analyze_gcode, iter_gcode_commands, parse_gcode_preview
+from .gcode import analyze_gcode, filter_gcode_for_options, iter_gcode_commands, parse_gcode_preview
 from .marlin import (
     MarlinError,
     MarlinPrinter,
@@ -27,79 +24,11 @@ from .marlin import (
     find_ch340_port,
     parse_bed_mesh,
 )
+from .models import QueueItem, QueueOptions, WebLogHandler
 from .power import prevent_sleep
-from .runner import SweepConfig, _execute_push_off_sweep
+from .runner import SweepConfig, execute_push_off_sweep
 
 logger = logging.getLogger(__name__)
-
-STATIC_DIR = Path(__file__).parent / "static"
-
-GRIPPER_PARTS_REMAINING: list[tuple[str, int]] = [
-    ("01a_winch_base_v3.gcode", 3),
-    ("01b_winch_motor_clamp_v3.gcode", 3),
-    ("02a_spool_body_v3.gcode", 3),
-    ("02b_spool_cap_v3.gcode", 3),
-    ("03_ceiling_anchor_v3.gcode", 3),
-    ("04a_effector_deck_v31.gcode", 1),
-    ("04b_electronics_lid_v3.gcode", 1),
-    ("04c_gripper_dual_sg90_plate_v32.gcode", 1),
-    ("05a_direct_arm_left_v32.gcode", 1),
-    ("05b_direct_arm_right_v32.gcode", 1),
-    ("06a_spork_tip_left_v3.gcode", 1),
-    ("06b_spork_tip_right_v3.gcode", 1),
-]
-
-
-def filter_gcode_for_options(commands: Iterator[str], recalibrate_g29: bool) -> Iterator[str]:
-    """Optionally replace G29 with M420 S1 so prints reuse the saved EEPROM mesh."""
-    for cmd in commands:
-        word = cmd.split(None, 1)[0].upper()
-        if word == "G29" and not recalibrate_g29:
-            yield "M420 S1"
-        else:
-            yield cmd
-
-
-class _WebLogHandler(logging.Handler):
-    """Captures logs into a bounded ring buffer for WebSocket broadcast."""
-
-    def __init__(self, buf: deque[dict[str, str]]) -> None:
-        super().__init__()
-        self._buf = buf
-
-    def emit(self, record: logging.LogRecord) -> None:
-        try:
-            self._buf.append(
-                {
-                    "ts": datetime.fromtimestamp(record.created).strftime("%H:%M:%S"),
-                    "level": record.levelname,
-                    "msg": record.getMessage(),
-                }
-            )
-        except Exception:  # noqa: BLE001
-            pass
-
-
-@dataclass
-class QueueItem:
-    id: str
-    filename: str
-    filepath: str
-    repeat_count: int = 1
-    completed_copies: int = 0
-    submitted_by: str = "User"
-    status: str = "queued"
-    total_commands: int = 0
-    total_layers: int = 0
-    filament_mm: float = 0.0
-    created_at: str = field(default_factory=lambda: datetime.now().strftime("%H:%M:%S"))
-
-
-@dataclass
-class QueueOptions:
-    auto_push: bool = True
-    recalibrate_g29: bool = False
-    pause_after_job: bool = False
 
 
 class PrinterManager:
@@ -111,15 +40,16 @@ class PrinterManager:
         baud: int = 115200,
         sweep: SweepConfig = SweepConfig(),
         upload_dir: Path = Path("queue"),
-        sliced_dir: Path = Path("sliced_gripper"),
+        library_dir: Path = Path("library"),
     ) -> None:
         self.port = port
         self.baud = baud
         self.sweep = sweep
         self.options = QueueOptions()
         self.upload_dir = upload_dir
-        self.sliced_dir = sliced_dir
+        self.library_dir = library_dir
         self.upload_dir.mkdir(parents=True, exist_ok=True)
+        self.library_dir.mkdir(parents=True, exist_ok=True)
 
         self._lock = threading.RLock()
         self._io_lock = threading.RLock()
@@ -171,13 +101,44 @@ class PrinterManager:
         self._layer_ends: list[int] = []
         self._ws_users: dict[str, str] = {}
 
-        handler = _WebLogHandler(self.logs)
+        handler = WebLogHandler(self.logs)
         handler.setLevel(logging.INFO)
         logging.getLogger().addHandler(handler)
 
         self._poller_stop = threading.Event()
         self._poller_thread = threading.Thread(target=self._poll_loop, daemon=True)
         self._poller_thread.start()
+
+    @property
+    def connected_port(self) -> Optional[str]:
+        return self._connected_port
+
+    def update_options(
+        self,
+        auto_push: Optional[bool] = None,
+        recalibrate_g29: Optional[bool] = None,
+        pause_after_job: Optional[bool] = None,
+    ) -> None:
+        with self._lock:
+            if auto_push is not None:
+                self.options.auto_push = auto_push
+            if recalibrate_g29 is not None:
+                self.options.recalibrate_g29 = recalibrate_g29
+            if pause_after_job is not None:
+                self.options.pause_after_job = pause_after_job
+
+    def update_sweep(
+        self,
+        eject_temp: Optional[float] = None,
+        sweep_z: Optional[float] = None,
+    ) -> None:
+        self.sweep = SweepConfig(
+            eject_temp=self.sweep.eject_temp if eject_temp is None else eject_temp,
+            sweep_z=self.sweep.sweep_z if sweep_z is None else sweep_z,
+            sweep_x=self.sweep.sweep_x,
+            sweep_y_back=self.sweep.sweep_y_back,
+            poll_interval=self.sweep.poll_interval,
+        )
 
     def register_ws_user(self, client_id: str, username: str) -> None:
         with self._lock:
@@ -549,7 +510,7 @@ class PrinterManager:
             p.send_command("M107")
             p.send_command("G28")
             p.send_command("M400")
-            _execute_push_off_sweep(p, self.sweep)
+            execute_push_off_sweep(p, self.sweep)
 
         self._run_bg_action("Dry-Sweep", _do)
 
@@ -571,14 +532,6 @@ class PrinterManager:
             self.queue.append(item)
         logger.info("Queued '%s' x%d (by %s)", item.filename, item.repeat_count, item.submitted_by)
         return item
-
-    def load_gripper_remaining(self, submitted_by: str = "Alhus") -> list[QueueItem]:
-        added: list[QueueItem] = []
-        for fname, qty in GRIPPER_PARTS_REMAINING:
-            fpath = self.sliced_dir / fname
-            if fpath.is_file():
-                added.append(self.add_job(fpath, repeat_count=qty, submitted_by=submitted_by))
-        return added
 
     def remove_job(self, job_id: str) -> None:
         with self._lock:
@@ -799,7 +752,7 @@ class PrinterManager:
                                     with self._lock:
                                         self.state = "ejecting"
                                         next_item.status = "ejecting"
-                                    _execute_push_off_sweep(printer, self.sweep)
+                                    execute_push_off_sweep(printer, self.sweep)
                             else:
                                 # Auto-Push is OFF: cool down safely, present bed, alert user!
                                 for cmd in ("G91", "G1 E-2 F1800", "G1 Z15 F600", "G90"):
@@ -930,297 +883,3 @@ class PrinterManager:
                 "history": [asdict(j) for j in self.history[:30]],
                 "logs": list(self.logs)[-100:],
             }
-
-
-class QueueFileRequest(BaseModel):
-    filename: str
-    repeat_count: int = 1
-    submitted_by: str = "User"
-
-
-class GcodeRequest(BaseModel):
-    command: str
-
-
-class JogRequest(BaseModel):
-    axis: str
-    delta: float
-    feed: int = 1800
-
-
-class SweepSettingsRequest(BaseModel):
-    eject_temp: Optional[float] = None
-    sweep_z: Optional[float] = None
-
-
-class OptionsRequest(BaseModel):
-    auto_push: Optional[bool] = None
-    recalibrate_g29: Optional[bool] = None
-    pause_after_job: Optional[bool] = None
-
-
-class TuneRequest(BaseModel):
-    speed_pct: Optional[int] = None
-    flow_pct: Optional[int] = None
-    fan_pct: Optional[int] = None
-    hotend_target: Optional[float] = None
-    bed_target: Optional[float] = None
-    babystep_z: Optional[float] = None
-    linear_advance_k: Optional[float] = None
-
-
-class PaperStepRequest(BaseModel):
-    delta: float
-
-
-class QtyRequest(BaseModel):
-    delta: int
-
-
-class ReorderRequest(BaseModel):
-    order: list[str]
-
-
-def create_app(manager: PrinterManager) -> FastAPI:
-    app = FastAPI(title="ForgeQueue")
-
-    @app.get("/", response_class=HTMLResponse)
-    def index() -> str:
-        return (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-
-    @app.get("/api/state")
-    def get_state() -> dict[str, Any]:
-        return manager.snapshot()
-
-    @app.get("/api/files")
-    def list_available_files() -> dict[str, Any]:
-        sliced = sorted(p.name for p in manager.sliced_dir.glob("*.gcode")) if manager.sliced_dir.exists() else []
-        queued = sorted(p.name for p in manager.upload_dir.glob("*.gcode")) if manager.upload_dir.exists() else []
-        meta: list[dict[str, Any]] = []
-        seen: set[str] = set()
-        for folder in (manager.upload_dir, manager.sliced_dir):
-            if not folder.exists():
-                continue
-            for p in sorted(folder.glob("*.gcode")):
-                if p.name in seen:
-                    continue
-                seen.add(p.name)
-                meta.append(
-                    {
-                        "name": p.name,
-                        "size_mb": round(p.stat().st_size / (1024 * 1024), 2),
-                        "source": folder.name,
-                    }
-                )
-        return {"sliced_gripper": sliced, "queue_dir": queued, "files": meta}
-
-    @app.delete("/api/files/{filename}")
-    def delete_library_file(filename: str) -> dict[str, bool]:
-        safe_name = Path(filename).name
-        for folder in (manager.upload_dir, manager.sliced_dir):
-            cand = folder / safe_name
-            if cand.is_file():
-                cand.unlink()
-                return {"ok": True}
-        raise HTTPException(status_code=404, detail=f"File not found: {safe_name}")
-
-    @app.get("/api/gcode/{filename}/preview")
-    def gcode_preview(filename: str) -> dict:
-        for folder in (manager.sliced_dir, manager.upload_dir):
-            cand = folder / filename
-            if cand.is_file():
-                return manager.get_preview(cand)
-        raise HTTPException(status_code=404, detail=f"G-code not found: {filename}")
-
-    @app.post("/api/upload")
-    async def upload_gcode(
-        file: UploadFile = File(...),
-        repeat_count: int = Form(1),
-        submitted_by: str = Form("User"),
-        auto_start: bool = Form(False),
-    ) -> dict[str, Any]:
-        if not file.filename or not file.filename.lower().endswith(".gcode"):
-            raise HTTPException(status_code=400, detail="Only .gcode files are supported.")
-        safe_name = Path(file.filename).name
-        dest = manager.upload_dir / safe_name
-        data = await file.read()
-        dest.write_bytes(data)
-        item = manager.add_job(dest, repeat_count=repeat_count, submitted_by=submitted_by)
-        if auto_start:
-            manager.start_queue()
-        return {"job": asdict(item)}
-
-    @app.post("/api/queue")
-    def queue_existing(req: QueueFileRequest) -> dict[str, Any]:
-        for folder in (manager.sliced_dir, manager.upload_dir):
-            cand = folder / req.filename
-            if cand.is_file():
-                item = manager.add_job(cand, repeat_count=req.repeat_count, submitted_by=req.submitted_by)
-                return {"job": asdict(item)}
-        raise HTTPException(status_code=404, detail=f"File not found: {req.filename}")
-
-    @app.delete("/api/queue/{job_id}")
-    def delete_job(job_id: str) -> dict[str, bool]:
-        manager.remove_job(job_id)
-        return {"ok": True}
-
-    @app.post("/api/queue/{job_id}/qty")
-    def update_qty(job_id: str, req: QtyRequest) -> dict[str, bool]:
-        manager.update_job_qty(job_id, req.delta)
-        return {"ok": True}
-
-    @app.post("/api/queue/{job_id}/move/{direction}")
-    def move_job(job_id: str, direction: int) -> dict[str, bool]:
-        manager.move_job(job_id, -1 if direction < 0 else 1)
-        return {"ok": True}
-
-    @app.post("/api/queue/{job_id}/top")
-    def move_top(job_id: str) -> dict[str, bool]:
-        manager.move_job_to_top(job_id)
-        return {"ok": True}
-
-    @app.put("/api/queue/reorder")
-    def reorder_queue_api(req: ReorderRequest) -> dict[str, bool]:
-        manager.reorder_queue(req.order)
-        return {"ok": True}
-
-    @app.post("/api/history/{job_id}/requeue")
-    def requeue_history(job_id: str, submitted_by: str = "User") -> dict[str, Any]:
-        item = manager.requeue_history(job_id, submitted_by=submitted_by)
-        return {"job": asdict(item)}
-
-    @app.post("/api/queue/start")
-    def start_queue() -> dict[str, bool]:
-        manager.start_queue()
-        return {"ok": True}
-
-    @app.post("/api/queue/bed-clear")
-    def bed_clear() -> dict[str, bool]:
-        manager.confirm_bed_clear()
-        return {"ok": True}
-
-    @app.post("/api/printer/connect")
-    def connect(port: Optional[str] = None) -> dict[str, Any]:
-        try:
-            manager.connect(port=port)
-            return {"ok": True, "port": manager._connected_port}
-        except Exception as exc:  # noqa: BLE001
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-    @app.post("/api/printer/disconnect")
-    def disconnect() -> dict[str, bool]:
-        manager.disconnect()
-        return {"ok": True}
-
-    @app.post("/api/printer/pause")
-    def pause() -> dict[str, bool]:
-        manager.pause()
-        return {"ok": True}
-
-    @app.post("/api/printer/resume")
-    def resume() -> dict[str, bool]:
-        manager.resume()
-        return {"ok": True}
-
-    @app.post("/api/printer/skip-cooldown")
-    def skip_cooldown() -> dict[str, bool]:
-        manager.skip_cooldown()
-        return {"ok": True}
-
-    @app.post("/api/printer/estop")
-    def estop() -> dict[str, bool]:
-        manager.emergency_stop()
-        return {"ok": True}
-
-    @app.post("/api/printer/tune")
-    def live_tune(req: TuneRequest) -> dict[str, Any]:
-        cmds = manager.apply_live_tune(
-            speed_pct=req.speed_pct,
-            flow_pct=req.flow_pct,
-            fan_pct=req.fan_pct,
-            hotend_target=req.hotend_target,
-            bed_target=req.bed_target,
-            babystep_z=req.babystep_z,
-            linear_advance_k=req.linear_advance_k,
-        )
-        return {"sent": cmds, "tune": manager.tune, "z_offset": manager.z_offset}
-
-    @app.post("/api/printer/jog")
-    def jog(req: JogRequest) -> dict[str, Any]:
-        return {"lines": manager.jog(req.axis, req.delta, req.feed)}
-
-    @app.post("/api/printer/dry-sweep")
-    def dry_sweep_api() -> dict[str, bool]:
-        manager.run_dry_sweep()
-        return {"ok": True}
-
-    @app.post("/api/printer/mesh")
-    def refresh_mesh_api() -> dict[str, Any]:
-        return {"mesh": manager.refresh_mesh()}
-
-    @app.post("/api/printer/autolevel")
-    def autolevel_api() -> dict[str, bool]:
-        manager.start_autolevel()
-        return {"ok": True}
-
-    @app.post("/api/calibrate/paper/start")
-    def paper_start() -> dict[str, bool]:
-        manager.start_paper_test()
-        return {"ok": True}
-
-    @app.post("/api/calibrate/paper/step")
-    def paper_step(req: PaperStepRequest) -> dict[str, bool]:
-        manager.step_paper_test(req.delta)
-        return {"ok": True}
-
-    @app.post("/api/calibrate/paper/finish")
-    def paper_finish() -> dict[str, bool]:
-        manager.finish_paper_test()
-        return {"ok": True}
-
-    @app.post("/api/printer/filament/{action}")
-    def filament_api(action: str) -> dict[str, bool]:
-        manager.run_filament_macro(action)
-        return {"ok": True}
-
-    @app.post("/api/printer/gcode")
-    def gcode_api(req: GcodeRequest) -> dict[str, Any]:
-        return {"lines": manager.send_manual_gcode(req.command)}
-
-    @app.post("/api/settings/options")
-    def update_options(req: OptionsRequest) -> dict[str, Any]:
-        with manager._lock:
-            if req.auto_push is not None:
-                manager.options.auto_push = req.auto_push
-            if req.recalibrate_g29 is not None:
-                manager.options.recalibrate_g29 = req.recalibrate_g29
-            if req.pause_after_job is not None:
-                manager.options.pause_after_job = req.pause_after_job
-        return {"options": asdict(manager.options)}
-
-    @app.post("/api/settings/sweep")
-    def update_sweep(req: SweepSettingsRequest) -> dict[str, Any]:
-        manager.sweep = SweepConfig(
-            eject_temp=req.eject_temp if req.eject_temp is not None else manager.sweep.eject_temp,
-            sweep_z=req.sweep_z if req.sweep_z is not None else manager.sweep.sweep_z,
-            sweep_x=manager.sweep.sweep_x,
-            sweep_y_back=manager.sweep.sweep_y_back,
-            poll_interval=manager.sweep.poll_interval,
-        )
-        return {"sweep": asdict(manager.sweep)}
-
-    @app.websocket("/ws")
-    async def ws_endpoint(websocket: WebSocket, user: str = Query(default="Guest")) -> None:
-        await websocket.accept()
-        client_id = uuid.uuid4().hex[:8]
-        manager.register_ws_user(client_id, user)
-        try:
-            while True:
-                await websocket.send_json(manager.snapshot())
-                await asyncio.sleep(0.5)
-        except WebSocketDisconnect:
-            return
-        finally:
-            manager.unregister_ws_user(client_id)
-
-    return app

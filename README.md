@@ -178,21 +178,23 @@ uv run forgequeue web --host 0.0.0.0 --web-port 8765 --auto-connect
 
 ```text
 forgequeue/
-├── src/kobra_queue/
+├── src/forgequeue/
 │   ├── marlin.py          # CH340 auto-detect, pipelined checksum serial streamer, M420 V mesh parser
-│   ├── gcode.py           # Comment stripping, repeat parser, 3D layer preview geometry parser
-│   ├── runner.py          # Cooldown polling, gantry push-off sweep, continuous CLI queue runner
-│   ├── server.py          # FastAPI REST + WebSocket multi-user printer & queue manager
-│   ├── power.py           # Cross-platform sleep prevention (Windows / macOS caffeinate / Linux systemd-inhibit)
-│   ├── cli.py             # CLI entry point (check, dry-sweep, run, web)
-│   └── static/index.html  # Single-file monochrome web studio (3D Canvas, Queue, Calibration, Console)
-├── docs/
-│   ├── logo.svg           # Brand mark
-│   └── screenshots/       # UI screenshots for documentation
-├── tests/                 # pytest unit tests for G-code parsing, Marlin checksums, mesh & options
-├── FIRMWARE.md            # Custom Marlin v1.3.3 & Klipper flashing and Z-offset calibration guide
-├── Makefile               # Developer and operator command shortcuts
-└── pyproject.toml         # Package metadata and dependencies
+│   ├── gcode.py           # Comment stripping, repeat parser, preview geometry, G29→M420 filter
+│   ├── runner.py          # Cooldown / push-off sweep, continuous CLI queue runner
+│   ├── manager.py         # Printer + queue + calibration coordinator
+│   ├── app.py             # FastAPI REST + WebSocket routes
+│   ├── models.py          # Queue domain models + request schemas
+│   ├── power.py           # Cross-platform sleep prevention
+│   ├── cli.py             # CLI (check, dry-sweep, run, web, mesh, z-offset, stop, firmware-download)
+│   └── static/index.html  # Monochrome web studio
+├── library/               # Optional shared .gcode library folder
+├── queue/ / done/         # Folder-queue drop zones
+├── docs/                  # Logo + screenshots
+├── tests/
+├── FIRMWARE.md
+├── Makefile
+└── pyproject.toml
 ```
 
 ---

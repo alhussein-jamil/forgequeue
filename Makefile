@@ -13,7 +13,7 @@ PORT_FLAG  := $(if $(PORT),--port $(PORT),)
 UNAME_S    := $(shell uname -s 2>/dev/null || echo Unknown)
 
 .DEFAULT_GOAL := help
-.PHONY: help install check dry-sweep web web-local run watch test mesh z-offset stop firmware-download firewall clean
+.PHONY: help install check dry-sweep web web-local run watch test mesh z-offset stop firmware-download firewall clean lint
 
 help: ## Show available make targets
 	@echo "ForgeQueue — Kobra Neo Queue & Live Dashboard"
@@ -26,6 +26,7 @@ help: ## Show available make targets
 	@echo "  make run               Drain all .gcode files in queue/ -> done/ with cooldown & push-off"
 	@echo "  make watch             Continuously watch queue/ for newly dropped .gcode files"
 	@echo "  make test              Run pytest unit test suite"
+	@echo "  make lint              Run ruff on src/ and tests/"
 	@echo "  make mesh              Read current 5x5 M420 V bed leveling mesh from EEPROM"
 	@echo "  make z-offset          Save Z-offset to EEPROM (usage: make z-offset Z_OFFSET=-2.85)"
 	@echo "  make stop              Emergency stop: heaters off (M104/M140 S0) + lift Z+10mm"
@@ -34,7 +35,7 @@ help: ## Show available make targets
 	@echo "  make clean             Remove caches and temporary logs"
 
 install: ## Sync Python environment and dependencies with uv
-	uv sync
+	uv sync --extra dev
 
 check: ## Verify serial port, M115 firmware info, and M105 temperatures
 	uv run forgequeue check $(PORT_FLAG) --baud $(BAUD)
@@ -55,19 +56,22 @@ watch: ## Watch queue/ continuously for new .gcode files
 	uv run forgequeue run $(PORT_FLAG) --baud $(BAUD) --eject-temp $(EJECT_TEMP) --sweep-z $(SWEEP_Z) --watch
 
 test: ## Run unit test suite
-	uv run --with pytest pytest -v
+	uv run --extra dev pytest -v
+
+lint: ## Lint with ruff
+	uv run --extra dev ruff check src tests
 
 mesh: ## Print current M420 V bed leveling mesh from printer
-	uv run python -c "from kobra_queue.marlin import MarlinPrinter, find_ch340_port; p = MarlinPrinter('$(PORT)' or find_ch340_port(), $(BAUD)); p.connect(); print('\n'.join(p.send_command('M420 V'))); p.close()"
+	uv run forgequeue mesh $(PORT_FLAG) --baud $(BAUD)
 
 z-offset: ## Set and save Z-offset (e.g. make z-offset Z_OFFSET=-2.85)
-	uv run python -c "from kobra_queue.marlin import MarlinPrinter, find_ch340_port; p = MarlinPrinter('$(PORT)' or find_ch340_port(), $(BAUD)); p.connect(); p.send_command('M851 Z$(Z_OFFSET)'); p.send_command('M500'); print('\n'.join(p.send_command('M851'))); p.close()"
+	uv run forgequeue z-offset $(Z_OFFSET) $(PORT_FLAG) --baud $(BAUD)
 
 stop: ## Emergency stop: heaters off and lift Z+10mm
-	uv run python -c "from kobra_queue.marlin import MarlinPrinter, find_ch340_port; p = MarlinPrinter('$(PORT)' or find_ch340_port(), $(BAUD)); p.connect(); p.emergency_stop(); p.send_command('M107'); p.close()"
+	uv run forgequeue stop $(PORT_FLAG) --baud $(BAUD)
 
 firmware-download: ## Download Kobra Neo v1.3.3 Linear Advance firmware.bin to firmware/
-	uv run python -c "import json, pathlib, urllib.request; rel = json.loads(urllib.request.urlopen('https://api.github.com/repos/ElijahCuff/Kobra_Neo_1.3.3_Firmware/releases/latest').read()); url = next(a['browser_download_url'] for a in rel['assets'] if a['name']=='firmware.bin'); out = pathlib.Path('firmware/firmware.bin'); out.parent.mkdir(exist_ok=True); urllib.request.urlretrieve(url, out); print(f'Downloaded {out} ({out.stat().st_size} bytes)')"
+	uv run forgequeue firmware-download
 
 firewall: ## Show host firewall command to allow phone/LAN access (Windows / Linux / macOS)
 ifeq ($(OS),Windows_NT)
@@ -89,4 +93,4 @@ else
 endif
 
 clean: ## Clean pytest cache and log files
-	uv run python -c "import shutil, pathlib; [shutil.rmtree(p, ignore_errors=True) for p in (pathlib.Path('.pytest_cache'), pathlib.Path('logs'))]"
+	uv run python -c "import shutil, pathlib; [shutil.rmtree(p, ignore_errors=True) for p in (pathlib.Path('.pytest_cache'), pathlib.Path('logs'), pathlib.Path('.ruff_cache'))]"
